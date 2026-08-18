@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Environment } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { EnvironmentModal } from '../components/EnvironmentModal'
+import { EnvironmentsIcon } from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
 
 interface EnvironmentsPageProps {
@@ -16,22 +17,27 @@ export function EnvironmentsPage({ environments, onCreate }: EnvironmentsPagePro
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Environments</h1>
+          <h1>Workspaces</h1>
           <p className="page-subtitle">Runtime settings and configuration contexts for your agents.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
-          Add environment
+          Add workspace
         </button>
       </div>
 
       {environments.length === 0 ? (
-        <EmptyState message="No environments configured." actionLabel="Add environment" onAction={() => setShowCreate(true)} />
+        <EmptyState message="No workspaces configured." actionLabel="Add workspace" onAction={() => setShowCreate(true)} />
       ) : (
         <div className="card-grid">
           {environments.map((env) => (
             <div key={env.id} className="card">
               <div className="card-top">
-                <h3>{env.name}</h3>
+                <div className="card-title-group">
+                  <span className="icon-chip icon-chip-sm">
+                    <EnvironmentsIcon />
+                  </span>
+                  <h3>{env.name}</h3>
+                </div>
               </div>
               <div className="card-meta">
                 <span>
@@ -48,8 +54,8 @@ export function EnvironmentsPage({ environments, onCreate }: EnvironmentsPagePro
 
       {showCreate && (
         <EnvironmentModal
-          title="Add environment"
-          submitLabel="Add environment"
+          title="Add workspace"
+          submitLabel="Add workspace"
           onClose={() => setShowCreate(false)}
           onSubmit={(input) => {
             onCreate(input)

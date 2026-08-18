@@ -92,10 +92,10 @@ export function AgentDetailPage({ agent, skills, sessions, onBack, onSave, onDel
 
         <section className="panel">
           <div className="panel-header">
-            <h2>Associated skills</h2>
+            <h2>Associated capabilities</h2>
           </div>
           {attachedSkills.length === 0 ? (
-            <EmptyState message="No skills attached." />
+            <EmptyState message="No capabilities attached." />
           ) : (
             <ul className="mini-list">
               {attachedSkills.map((skill) => (

@@ -13,14 +13,14 @@ export function CreateVaultModal({ onClose, onCreate }: CreateVaultModalProps) {
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) {
-      setError('Vault name is required')
+      setError('Credential store name is required')
       return
     }
     onCreate({ name: name.trim() })
   }
 
   return (
-    <Modal title="Create vault" onClose={onClose}>
+    <Modal title="Create credential store" onClose={onClose}>
       <form onSubmit={handleSubmit} className="modal-form">
         <label className="field-label" htmlFor="vault-name">
           Name
@@ -43,7 +43,7 @@ export function CreateVaultModal({ onClose, onCreate }: CreateVaultModalProps) {
             Cancel
           </button>
           <button type="submit" className="btn btn-primary">
-            Create vault
+            Create credential store
           </button>
         </div>
       </form>

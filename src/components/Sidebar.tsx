@@ -22,10 +22,10 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { view: 'dashboard', index: '01', label: 'Dashboard', description: 'Workspace overview', icon: DashboardIcon },
   { view: 'agents', index: '02', label: 'Agents', description: 'Build and manage AI agents', icon: AgentsIcon },
-  { view: 'skills', index: '03', label: 'Skills', description: 'Reusable agent know-how', icon: SkillsIcon },
+  { view: 'skills', index: '03', label: 'Capabilities', description: 'Reusable agent know-how', icon: SkillsIcon },
   { view: 'files', index: '04', label: 'Files', description: 'Assets for your agents', icon: FilesIcon },
-  { view: 'environments', index: '05', label: 'Environments', description: 'Runtime configuration', icon: EnvironmentsIcon },
-  { view: 'vaults', index: '06', label: 'Vaults', description: 'Credentials and secrets', icon: VaultsIcon },
+  { view: 'environments', index: '05', label: 'Workspaces', description: 'Runtime configuration', icon: EnvironmentsIcon },
+  { view: 'vaults', index: '06', label: 'Credentials', description: 'Credentials and secrets', icon: VaultsIcon },
 ]
 
 interface SidebarProps {

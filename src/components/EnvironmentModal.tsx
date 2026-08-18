@@ -16,7 +16,7 @@ export function EnvironmentModal({ title, submitLabel, onClose, onSubmit }: Envi
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) {
-      setError('Environment name is required')
+      setError('Workspace name is required')
       return
     }
     onSubmit({ name: name.trim(), description: description.trim() || undefined })
@@ -48,7 +48,7 @@ export function EnvironmentModal({ title, submitLabel, onClose, onSubmit }: Envi
           id="env-description"
           className="text-input"
           rows={3}
-          placeholder="What is this environment for?"
+          placeholder="What is this workspace for?"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />

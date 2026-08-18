@@ -49,7 +49,7 @@ export interface Session {
   started_at: string
 }
 
-export type ActivityType = 'Agent' | 'Skill'
+export type ActivityType = 'Agent' | 'Capability'
 
 export interface ActivityItem {
   id: string

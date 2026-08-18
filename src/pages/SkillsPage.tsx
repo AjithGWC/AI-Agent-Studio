@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Skill } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { CreateSkillModal } from '../components/CreateSkillModal'
+import { SkillsIcon } from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
 
 interface SkillsPageProps {
@@ -17,25 +18,30 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Your skills</h1>
+          <h1>Your capabilities</h1>
           <p className="page-subtitle">
             Reusable know-how you can teach any agent — a set of instructions and reference material it can draw on
             whenever it's relevant.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
-          Create skill
+          Create capability
         </button>
       </div>
 
       {skills.length === 0 ? (
-        <EmptyState message="No skills yet." actionLabel="Create skill" onAction={() => setShowCreate(true)} />
+        <EmptyState message="No capabilities yet." actionLabel="Create capability" onAction={() => setShowCreate(true)} />
       ) : (
         <div className="card-grid">
           {skills.map((skill) => (
             <div key={skill.id} className="card">
               <div className="card-top">
-                <h3>{skill.display_title}</h3>
+                <div className="card-title-group">
+                  <span className="icon-chip icon-chip-sm">
+                    <SkillsIcon />
+                  </span>
+                  <h3>{skill.display_title}</h3>
+                </div>
               </div>
               <div className="card-meta">
                 <span>

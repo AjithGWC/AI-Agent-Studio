@@ -16,7 +16,7 @@ interface DashboardPageProps {
 export function DashboardPage({ agents, skills, files, vaults, onCreateAgent, onOpenAgent, onViewAllAgents }: DashboardPageProps) {
   const activity = [
     ...agents.map((a) => ({ id: a.id, type: 'Agent' as const, name: a.name, updated_at: a.updated_at })),
-    ...skills.map((s) => ({ id: s.id, type: 'Skill' as const, name: s.display_title, updated_at: s.updated_at })),
+    ...skills.map((s) => ({ id: s.id, type: 'Capability' as const, name: s.display_title, updated_at: s.updated_at })),
   ]
     .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
     .slice(0, 6)
@@ -39,9 +39,9 @@ export function DashboardPage({ agents, skills, files, vaults, onCreateAgent, on
 
       <div className="stat-grid">
         <StatCard label="Agents" value={agents.length} />
-        <StatCard label="Skills" value={skills.length} />
+        <StatCard label="Capabilities" value={skills.length} />
         <StatCard label="Files" value={files.length} />
-        <StatCard label="Vaults" value={vaults.length} />
+        <StatCard label="Credentials" value={vaults.length} />
       </div>
 
       <div className="panel-grid">

@@ -3,6 +3,7 @@ import type { Agent } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
 import { CreateAgentModal } from '../components/CreateAgentModal'
+import { AgentsIcon } from '../components/icons'
 
 interface AgentsPageProps {
   agents: Agent[]
@@ -19,7 +20,7 @@ export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPagePro
         <div>
           <h1>Your agents</h1>
           <p className="page-subtitle">
-            The AI assistants you've built — each with its own purpose, instructions, and skills.
+            The AI assistants you've built — each with its own purpose, instructions, and capabilities.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
@@ -34,7 +35,12 @@ export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPagePro
           {agents.map((agent) => (
             <button key={agent.id} type="button" className="card agent-card" onClick={() => onOpenAgent(agent.id)}>
               <div className="card-top">
-                <h3>{agent.name}</h3>
+                <div className="card-title-group">
+                  <span className="icon-chip icon-chip-sm">
+                    <AgentsIcon />
+                  </span>
+                  <h3>{agent.name}</h3>
+                </div>
                 <Badge label={agent.status} tone={statusTone(agent.status)} />
               </div>
               <p className="card-description">{agent.description || 'No description yet.'}</p>

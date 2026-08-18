@@ -14,18 +14,18 @@ export function CreateSkillModal({ onClose, onCreate }: CreateSkillModalProps) {
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!title.trim()) {
-      setError('Skill title is required')
+      setError('Capability title is required')
       return
     }
     if (!content.trim()) {
-      setError('Skill content is required')
+      setError('Capability content is required')
       return
     }
     onCreate({ display_title: title.trim(), content })
   }
 
   return (
-    <Modal title="Create skill" onClose={onClose}>
+    <Modal title="Create capability" onClose={onClose}>
       <form onSubmit={handleSubmit} className="modal-form">
         <label className="field-label" htmlFor="skill-title">
           Title
@@ -44,7 +44,7 @@ export function CreateSkillModal({ onClose, onCreate }: CreateSkillModalProps) {
         {error && <p className="field-error">{error}</p>}
 
         <label className="field-label" htmlFor="skill-content">
-          SKILL.md content
+          Capability content (SKILL.md)
         </label>
         <textarea
           id="skill-content"
@@ -60,7 +60,7 @@ export function CreateSkillModal({ onClose, onCreate }: CreateSkillModalProps) {
             Cancel
           </button>
           <button type="submit" className="btn btn-primary">
-            Create skill
+            Create capability
           </button>
         </div>
       </form>

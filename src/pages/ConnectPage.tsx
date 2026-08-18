@@ -3,8 +3,8 @@ import { useApiKey } from '../context/ApiKeyContext'
 
 const FEATURES = [
   ['01', 'Agents', 'Purpose-built assistants with their own instructions and model.'],
-  ['02', 'Skills', 'Reusable know-how any agent can draw on.'],
-  ['03', 'Vaults', 'Credentials kept locked away from prying eyes.'],
+  ['02', 'Capabilities', 'Reusable know-how any agent can draw on.'],
+  ['03', 'Credentials', 'Secrets and tokens kept locked away from prying eyes.'],
 ] as const
 
 export function ConnectPage() {

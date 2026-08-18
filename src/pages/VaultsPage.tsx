@@ -4,6 +4,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
 import { CreateVaultModal } from '../components/CreateVaultModal'
 import { AddSecretModal } from '../components/AddSecretModal'
+import { VaultsIcon } from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
 
 interface VaultsPageProps {
@@ -21,22 +22,27 @@ export function VaultsPage({ vaults, onCreate, onAddSecret }: VaultsPageProps) {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Vaults</h1>
+          <h1>Credentials</h1>
           <p className="page-subtitle">Secure storage for sensitive credentials, tokens, and secrets.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
-          Create vault
+          Create credential store
         </button>
       </div>
 
       {vaults.length === 0 ? (
-        <EmptyState message="No vaults yet." actionLabel="Create vault" onAction={() => setShowCreate(true)} />
+        <EmptyState message="No credentials yet." actionLabel="Create credential store" onAction={() => setShowCreate(true)} />
       ) : (
         <div className="card-grid">
           {vaults.map((vault) => (
             <div key={vault.id} className="card">
               <div className="card-top">
-                <h3>{vault.name}</h3>
+                <div className="card-title-group">
+                  <span className="icon-chip icon-chip-sm">
+                    <VaultsIcon />
+                  </span>
+                  <h3>{vault.name}</h3>
+                </div>
                 <Badge label={vault.status} tone={statusTone(vault.status)} />
               </div>
               <div className="card-meta">
