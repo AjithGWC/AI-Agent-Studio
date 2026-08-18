@@ -1,0 +1,124 @@
+:root {
+  /* Paper + ink base */
+  --paper: #f6f2ea;
+  --surface: #fffdf9;
+  --ink: #1c1a17;
+  --ink-soft: #2a2622;
+  --text: #6f6a60;
+  --text-h: #1c1a17;
+  --text-muted: #948d80;
+  --border: #e4dccc;
+  --border-strong: #d8cdb6;
+  --code-bg: #efe8d8;
+
+  /* Clay accent */
+  --accent: #c05a34;
+  --accent-hover: #a84a28;
+  --accent-bg: rgba(192, 90, 52, 0.1);
+  --accent-border: rgba(192, 90, 52, 0.45);
+  --accent-ink: #f2b090;
+
+  --danger: #b3423a;
+  --danger-bg: rgba(179, 66, 58, 0.1);
+  --positive: #4f7d4a;
+  --positive-bg: rgba(79, 125, 74, 0.12);
+  --warning: #a5760f;
+  --warning-bg: rgba(165, 118, 15, 0.12);
+
+  --shadow:
+    rgba(28, 26, 23, 0.12) 0 12px 24px -8px, rgba(28, 26, 23, 0.08) 0 4px 8px -2px;
+  --shadow-sm: rgba(28, 26, 23, 0.08) 0 1px 3px 0;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+
+  --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+
+  font: 15px/150% var(--sans);
+  letter-spacing: 0.1px;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #16140f;
+    --surface: #1f1c16;
+    --ink: #0e0d0a;
+    --ink-soft: #1a1712;
+    --text: #a89e8c;
+    --text-h: #f3ede0;
+    --text-muted: #756c5c;
+    --border: #322d23;
+    --border-strong: #443d2f;
+    --code-bg: #241f16;
+
+    --accent: #e08355;
+    --accent-hover: #ec9c72;
+    --accent-bg: rgba(224, 131, 85, 0.15);
+    --accent-border: rgba(224, 131, 85, 0.4);
+    --accent-ink: #7a3f22;
+
+    --danger: #e07268;
+    --danger-bg: rgba(224, 114, 104, 0.14);
+    --positive: #8fbf82;
+    --positive-bg: rgba(143, 191, 130, 0.14);
+    --warning: #d9a441;
+    --warning-bg: rgba(217, 164, 65, 0.14);
+
+    --shadow:
+      rgba(0, 0, 0, 0.45) 0 12px 24px -8px, rgba(0, 0, 0, 0.3) 0 4px 8px -2px;
+    --shadow-sm: rgba(0, 0, 0, 0.35) 0 1px 3px 0;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--text-h);
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--text-h);
+}
+
+::selection {
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
