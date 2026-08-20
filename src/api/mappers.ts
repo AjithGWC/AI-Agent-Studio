@@ -14,7 +14,23 @@ function extensionFromFilename(filename: string): string {
   return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE'
 }
 
-export function mapAgent(raw: ApiAgentSummary | ApiAgentDetail): Agent {
+// Anthropic's toolset config can go either direction — "everything on except
+// these" (default_config.enabled: true, configs lists the exceptions) or
+// "everything off except these" (default_config.enabled: false, configs
+// lists what's turned on, which is what this app's own create/update always
+// writes). Resolving against the full tool-name universe handles both
+// conventions instead of assuming the allow-list one.
+export function extractEnabledTools(tools: Record<string, unknown>[] | undefined, allToolNames: string[]): string[] {
+  const entry = (tools ?? []).find((t) => t.type === 'agent_toolset_20260401') as
+    | { default_config?: { enabled?: boolean }; configs?: { name: string; enabled: boolean }[] }
+    | undefined
+  if (!entry) return []
+  const defaultEnabled = !!entry.default_config?.enabled
+  const overrides = new Map((entry.configs ?? []).map((c) => [c.name, !!c.enabled]))
+  return allToolNames.filter((name) => (overrides.has(name) ? overrides.get(name)! : defaultEnabled))
+}
+
+export function mapAgent(raw: ApiAgentSummary | ApiAgentDetail, toolOptions: string[]): Agent {
   const detail = raw as ApiAgentDetail
   return {
     id: raw.id,
@@ -25,6 +41,8 @@ export function mapAgent(raw: ApiAgentSummary | ApiAgentDetail): Agent {
     status: raw.archived_at ? 'Archived' : 'Active',
     instructions: detail.system ?? null,
     skillIds: detail.skills?.map((s) => s.skill_id) ?? [],
+    connectors: detail.mcp_servers?.map((m) => ({ name: m.name, url: m.url, type: m.type })) ?? [],
+    enabledTools: extractEnabledTools(detail.tools, toolOptions),
     updated_at: raw.updated_at ?? raw.created_at ?? new Date(0).toISOString(),
   }
 }

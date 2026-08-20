@@ -1,5 +1,11 @@
 export type AgentStatus = 'Active' | 'Archived'
 
+export interface AgentConnector {
+  name: string
+  url: string
+  type?: string
+}
+
 export interface Agent {
   id: string
   name: string
@@ -9,6 +15,8 @@ export interface Agent {
   status: AgentStatus
   instructions: string | null
   skillIds: string[]
+  connectors: AgentConnector[]
+  enabledTools: string[]
   updated_at: string
 }
 
@@ -61,7 +69,7 @@ export interface ActivityItem {
 export type ViewName =
   | 'dashboard'
   | 'agents'
-  | 'agent-detail'
+  | 'agent-builder'
   | 'skills'
   | 'files'
   | 'environments'

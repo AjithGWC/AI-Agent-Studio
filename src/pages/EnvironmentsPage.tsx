@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { Environment } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { EnvironmentModal } from '../components/EnvironmentModal'
@@ -33,7 +34,7 @@ export function EnvironmentsPage({ environments, onCreate }: EnvironmentsPagePro
             <div key={env.id} className="card">
               <div className="card-top">
                 <div className="card-title-group">
-                  <span className="icon-chip icon-chip-sm">
+                  <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--blue)' } as CSSProperties}>
                     <EnvironmentsIcon />
                   </span>
                   <h3>{env.name}</h3>

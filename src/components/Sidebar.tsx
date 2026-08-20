@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import type { ViewName } from '../types'
 import {
   AgentsIcon,
@@ -17,15 +17,16 @@ interface NavItem {
   label: string
   description: string
   icon: (props: { className?: string }) => ReactElement
+  accent: string
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { view: 'dashboard', index: '01', label: 'Dashboard', description: 'Workspace overview', icon: DashboardIcon },
-  { view: 'agents', index: '02', label: 'Agents', description: 'Build and manage AI agents', icon: AgentsIcon },
-  { view: 'skills', index: '03', label: 'Capabilities', description: 'Reusable agent know-how', icon: SkillsIcon },
-  { view: 'files', index: '04', label: 'Files', description: 'Assets for your agents', icon: FilesIcon },
-  { view: 'environments', index: '05', label: 'Workspaces', description: 'Runtime configuration', icon: EnvironmentsIcon },
-  { view: 'vaults', index: '06', label: 'Credentials', description: 'Credentials and secrets', icon: VaultsIcon },
+  { view: 'dashboard', index: '01', label: 'Dashboard', description: 'Workspace overview', icon: DashboardIcon, accent: 'accent' },
+  { view: 'agents', index: '02', label: 'Agents', description: 'Build and manage AI agents', icon: AgentsIcon, accent: 'accent' },
+  { view: 'skills', index: '03', label: 'Capabilities', description: 'Reusable agent know-how', icon: SkillsIcon, accent: 'violet' },
+  { view: 'files', index: '04', label: 'Files', description: 'Assets for your agents', icon: FilesIcon, accent: 'teal' },
+  { view: 'environments', index: '05', label: 'Workspaces', description: 'Runtime configuration', icon: EnvironmentsIcon, accent: 'blue' },
+  { view: 'vaults', index: '06', label: 'Credentials', description: 'Credentials and secrets', icon: VaultsIcon, accent: 'rose' },
 ]
 
 interface SidebarProps {
@@ -45,7 +46,7 @@ export function Sidebar({ activeView, onNavigate, onSignOut, collapsed, onToggle
           <>
             <div className="sidebar-brand-text">
               <div className="sidebar-brand-name">Agent Studio</div>
-              {/* <div className="sidebar-brand-tagline">Build without code</div> */}
+              <div className="sidebar-brand-tagline">Build without code</div>
             </div>
             <button
               type="button"
@@ -73,12 +74,13 @@ export function Sidebar({ activeView, onNavigate, onSignOut, collapsed, onToggle
       <nav className="sidebar-nav">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
-          const isActive = activeView === item.view || (activeView === 'agent-detail' && item.view === 'agents')
+          const isActive = activeView === item.view || (activeView === 'agent-builder' && item.view === 'agents')
           return (
             <button
               key={item.view}
               type="button"
               className={`sidebar-nav-item${isActive ? ' active' : ''}`}
+              style={{ '--nav-accent': `var(--${item.accent})` } as CSSProperties}
               onClick={() => onNavigate(item.view)}
               title={collapsed ? item.label : item.description}
             >

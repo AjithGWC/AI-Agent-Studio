@@ -213,11 +213,29 @@ export interface ApiSessionEventOut {
   processed_at?: string | null
   text?: string | null
   name?: string | null
+  server_name?: string | null
+  input?: Record<string, unknown> | null
+  tool_use_id?: string | null
   is_error?: boolean | null
   status?: string | null
+  detail?: unknown
+  error?: unknown
 }
 
 export interface ApiSessionEventListResponse {
   events: ApiSessionEventOut[]
   next_page?: string | null
+}
+
+export interface ApiAgentToolOptions {
+  tools: string[]
+}
+
+export interface ApiCopilotSessionOut {
+  id: string
+  status: string
+}
+
+export interface ApiCopilotSendMessageRequest {
+  text: string
 }

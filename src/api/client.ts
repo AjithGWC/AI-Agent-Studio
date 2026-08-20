@@ -2,7 +2,10 @@ import type {
   ApiAgentCreateRequest,
   ApiAgentDetail,
   ApiAgentListResponse,
+  ApiAgentToolOptions,
   ApiAgentUpdateRequest,
+  ApiCopilotSendMessageRequest,
+  ApiCopilotSessionOut,
   ApiCredentialCreateRequest,
   ApiCredentialListResponse,
   ApiCredentialSummary,
@@ -22,6 +25,14 @@ import type {
   ApiVaultListResponse,
   ApiVaultSummary,
 } from './types'
+import { ApiError } from './errors'
+import { localApi } from './localData'
+
+export { ApiError }
+
+// Set VITE_DATA_SOURCE=local to develop against the sample data in src/data.json
+// instead of a live backend — no server or API key required.
+const USE_LOCAL_DATA = import.meta.env.VITE_DATA_SOURCE === 'local'
 
 // In dev, requests go through the Vite proxy at /api (see vite.config.ts) so the
 // browser calls same-origin and avoids CORS entirely; the proxy forwards to
@@ -29,17 +40,8 @@ import type {
 // which requires the backend to send proper CORS headers.
 const BASE_URL = import.meta.env.DEV
   ? '/api'
-  : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
+  : (import.meta.env.VITE_API_BASE_URL).replace(/\/$/, '')
 const API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY || ''
-
-export class ApiError extends Error {
-  status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
@@ -72,7 +74,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
-export const api = {
+const liveApi = {
   agents: {
     list: (params: { includeArchived?: boolean } = {}) =>
       request<ApiAgentListResponse>(`/agents?limit=100${params.includeArchived ? '&include_archived=true' : ''}`),
@@ -82,6 +84,7 @@ export const api = {
     update: (id: string, body: ApiAgentUpdateRequest) =>
       request<ApiAgentDetail>(`/agents/${id}`, { method: 'POST', body: JSON.stringify(body) }),
     archive: (id: string) => request<ApiAgentDetail>(`/agents/${id}/archive`, { method: 'POST' }),
+    toolOptions: () => request<ApiAgentToolOptions>('/agents/_tool_options'),
   },
   sessions: {
     list: (params: { agentId?: string } = {}) =>
@@ -118,4 +121,13 @@ export const api = {
     addCredential: (vaultId: string, body: ApiCredentialCreateRequest) =>
       request<ApiCredentialSummary>(`/vaults/${vaultId}/credentials`, { method: 'POST', body: JSON.stringify(body) }),
   },
+  copilot: {
+    createSession: () => request<ApiCopilotSessionOut>('/copilot/sessions', { method: 'POST' }),
+    sendMessage: (sessionId: string, body: ApiCopilotSendMessageRequest) =>
+      request<unknown>(`/copilot/sessions/${sessionId}/events`, { method: 'POST', body: JSON.stringify(body) }),
+    events: (sessionId: string) =>
+      request<ApiSessionEventListResponse>(`/copilot/sessions/${sessionId}/events`),
+  },
 }
+
+export const api = USE_LOCAL_DATA ? localApi : liveApi

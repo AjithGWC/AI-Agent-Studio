@@ -1,0 +1,921 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import type { Agent, AgentConnector, Session, Skill } from '../types'
+import { api, ApiError } from '../api/client'
+import type { ApiSessionEventOut } from '../api/types'
+import { Badge, statusTone } from '../components/Badge'
+import { EmptyState } from '../components/EmptyState'
+import {
+  BrainIcon,
+  ChevronLeftIcon,
+  CollapseIcon,
+  ExpandIcon,
+  PlugIcon,
+  SendIcon,
+  SkillsIcon,
+  SparkleIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from '../components/icons'
+
+const MODEL_OPTIONS = ['claude-opus-4-5', 'claude-sonnet-4-5', 'claude-haiku-4-5']
+
+const SUGGESTED_CONNECTORS = [
+  { name: 'Slack', url: 'https://mcp.slack.com' },
+  { name: 'Zendesk', url: 'https://mcp.zendesk.com' },
+  { name: 'Gmail', url: 'https://mcp.gmail.com' },
+  { name: 'GitHub', url: 'https://mcp.github.com' },
+]
+
+const DRAG_MIME = 'application/x-agent-builder'
+
+interface AgentBuilderPageProps {
+  mode: 'create' | 'edit'
+  agent: Agent | null
+  skills: Skill[]
+  toolOptions: string[]
+  sessions: Session[]
+  onBack: () => void
+  onCreate: (input: {
+    name: string
+    description: string
+    model: string
+    skillIds: string[]
+    connectors: AgentConnector[]
+    instructions: string
+    enabledTools: string[]
+  }) => void
+  onSave: (agent: Agent) => void
+  onDelete: (id: string) => void
+  onRun: (id: string) => void
+}
+
+export function AgentBuilderPage({
+  mode,
+  agent,
+  skills,
+  toolOptions,
+  sessions,
+  onBack,
+  onCreate,
+  onSave,
+  onDelete,
+  onRun,
+}: AgentBuilderPageProps) {
+  const [name, setName] = useState(agent?.name ?? '')
+  const [description, setDescription] = useState(agent?.description ?? '')
+  const [model, setModel] = useState(agent?.model ?? MODEL_OPTIONS[0])
+  const [instructions, setInstructions] = useState(agent?.instructions ?? '')
+  const [skillIds, setSkillIds] = useState<string[]>(agent?.skillIds ?? [])
+  const [connectors, setConnectors] = useState<AgentConnector[]>(agent?.connectors ?? [])
+  const [enabledTools, setEnabledTools] = useState<string[]>(agent?.enabledTools ?? [])
+  const [nameError, setNameError] = useState<string | null>(null)
+
+  const [libraryTab, setLibraryTab] = useState<'capabilities' | 'connectors'>('capabilities')
+  const [connectorName, setConnectorName] = useState('')
+  const [connectorUrl, setConnectorUrl] = useState('')
+
+  const [showLogs, setShowLogs] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [canvasExpanded, setCanvasExpanded] = useState(false)
+
+  useEffect(() => {
+    if (!canvasExpanded) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setCanvasExpanded(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [canvasExpanded])
+
+  const isDirty =
+    mode === 'create' ||
+    instructions !== (agent?.instructions ?? '') ||
+    JSON.stringify([...skillIds].sort()) !== JSON.stringify([...(agent?.skillIds ?? [])].sort()) ||
+    JSON.stringify(connectors) !== JSON.stringify(agent?.connectors ?? []) ||
+    JSON.stringify([...enabledTools].sort()) !== JSON.stringify([...(agent?.enabledTools ?? [])].sort())
+
+  function toggleTool(toolName: string) {
+    setEnabledTools((prev) => (prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName]))
+  }
+
+  function attachSkill(skillId: string) {
+    setSkillIds((prev) => (prev.includes(skillId) ? prev : [...prev, skillId]))
+  }
+
+  function toggleSkill(skillId: string) {
+    setSkillIds((prev) => (prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId]))
+  }
+
+  function addConnector(connector: AgentConnector) {
+    if (connectors.some((c) => c.name === connector.name)) return
+    setConnectors((prev) => [...prev, connector])
+  }
+
+  function removeConnector(name: string) {
+    setConnectors((prev) => prev.filter((c) => c.name !== name))
+  }
+
+  function handleAddCustomConnector() {
+    if (!connectorName.trim() || !connectorUrl.trim()) return
+    addConnector({ name: connectorName.trim(), url: connectorUrl.trim() })
+    setConnectorName('')
+    setConnectorUrl('')
+  }
+
+  function handlePrimaryAction() {
+    if (mode === 'create') {
+      if (!name.trim()) {
+        setNameError('Agent name is required')
+        return
+      }
+      onCreate({
+        name: name.trim(),
+        description: description.trim(),
+        model: model.trim(),
+        skillIds,
+        connectors,
+        instructions,
+        enabledTools,
+      })
+      return
+    }
+    if (agent) onSave({ ...agent, instructions, skillIds, connectors, enabledTools })
+  }
+
+  const attachedSkills = useMemo(() => skills.filter((s) => skillIds.includes(s.id)), [skills, skillIds])
+
+  return (
+    <div className="page builder-page">
+      <button type="button" className="back-link" onClick={onBack}>
+        <ChevronLeftIcon /> Back to agents
+      </button>
+
+      <div className={`builder-grid${canvasExpanded ? ' builder-grid-canvas-expanded' : ''}`}>
+        {/* LEFT: library + copilot, stacked */}
+        <div className="builder-left-col">
+        <aside className="panel builder-library">
+          <div className="panel-header">
+            <h2>Library</h2>
+          </div>
+          <div className="builder-lib-tabs">
+            <button
+              type="button"
+              className={`builder-lib-tab${libraryTab === 'capabilities' ? ' active' : ''}`}
+              onClick={() => setLibraryTab('capabilities')}
+            >
+              Capabilities
+            </button>
+            <button
+              type="button"
+              className={`builder-lib-tab${libraryTab === 'connectors' ? ' active' : ''}`}
+              onClick={() => setLibraryTab('connectors')}
+            >
+              Connectors
+            </button>
+          </div>
+
+          {libraryTab === 'capabilities' ? (
+            skills.length === 0 ? (
+              <EmptyState message="No capabilities yet — create one first." />
+            ) : (
+              <ul className="builder-lib-list">
+                {skills.map((skill) => {
+                  const attached = skillIds.includes(skill.id)
+                  return (
+                    <li
+                      key={skill.id}
+                      className="builder-lib-item"
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(DRAG_MIME, JSON.stringify({ kind: 'skill', id: skill.id }))
+                        event.dataTransfer.effectAllowed = 'copy'
+                      }}
+                    >
+                      <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
+                        <SkillsIcon />
+                      </span>
+                      <div className="builder-lib-item-body">
+                        <div className="builder-lib-item-title">{skill.display_title}</div>
+                        <div className="builder-lib-item-desc">{skill.source}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
+                        onClick={() => toggleSkill(skill.id)}
+                      >
+                        {attached ? 'Attached' : 'Attach'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )
+          ) : (
+            <div className="builder-connectors-tab">
+              <ul className="builder-lib-list">
+                {SUGGESTED_CONNECTORS.map((connector) => {
+                  const attached = connectors.some((c) => c.name === connector.name)
+                  return (
+                    <li
+                      key={connector.name}
+                      className="builder-lib-item"
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(
+                          DRAG_MIME,
+                          JSON.stringify({ kind: 'connector', name: connector.name, url: connector.url }),
+                        )
+                        event.dataTransfer.effectAllowed = 'copy'
+                      }}
+                    >
+                      <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                        <PlugIcon />
+                      </span>
+                      <div className="builder-lib-item-body">
+                        <div className="builder-lib-item-title">{connector.name}</div>
+                        <div className="builder-lib-item-desc mono">{connector.url}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
+                        onClick={() => (attached ? removeConnector(connector.name) : addConnector(connector))}
+                      >
+                        {attached ? 'Added' : 'Add'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+
+              <div className="builder-custom-connector">
+                <label className="field-label">Custom connector</label>
+                <input
+                  className="text-input"
+                  placeholder="Name, e.g. Linear"
+                  value={connectorName}
+                  onChange={(event) => setConnectorName(event.target.value)}
+                />
+                <input
+                  className="text-input mono"
+                  placeholder="MCP server URL"
+                  value={connectorUrl}
+                  onChange={(event) => setConnectorUrl(event.target.value)}
+                />
+                <button type="button" className="btn btn-secondary btn-block" onClick={handleAddCustomConnector}>
+                  Add connector
+                </button>
+              </div>
+            </div>
+          )}
+        </aside>
+
+        <CopilotPanel
+          availableSkills={skills}
+          attachedSkillIds={skillIds}
+          attachedConnectorNames={connectors.map((c) => c.name)}
+          onAttachSkill={attachSkill}
+          onAttachConnector={(connector) => addConnector(connector)}
+        />
+        </div>
+
+        {/* CENTER: canvas */}
+        <section className="builder-canvas-col">
+          <div className="panel builder-toolbar">
+            <div className="builder-toolbar-main">
+              {mode === 'create' ? (
+                <>
+                  <input
+                    className="builder-name-input"
+                    placeholder="Name this agent"
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value)
+                      if (nameError) setNameError(null)
+                    }}
+                    autoFocus
+                  />
+                  <input
+                    className="text-input mono builder-model-input"
+                    list="builder-model-options"
+                    placeholder="Model"
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                  />
+                  <datalist id="builder-model-options">
+                    {MODEL_OPTIONS.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                </>
+              ) : (
+                <>
+                  <h1 className="builder-name-static">{agent?.name}</h1>
+                  <span className="builder-model-static mono">{agent?.model}</span>
+                  {agent && <Badge label={agent.status} tone={statusTone(agent.status)} />}
+                </>
+              )}
+            </div>
+            <div className="button-row">
+              {mode === 'edit' && agent && (
+                <>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
+                    View logs
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => onRun(agent.id)}>
+                    Run
+                  </button>
+                  <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+                    Delete
+                  </button>
+                </>
+              )}
+              <button type="button" className="btn btn-primary" disabled={!isDirty} onClick={handlePrimaryAction}>
+                {mode === 'create' ? 'Create agent' : 'Save changes'}
+              </button>
+            </div>
+          </div>
+          {nameError && <p className="field-error">{nameError}</p>}
+
+          {mode === 'create' ? (
+            <textarea
+              className="text-input builder-description-input"
+              placeholder="What does this agent do?"
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          ) : (
+            <p className="page-subtitle builder-description-static">{agent?.description || 'No description yet.'}</p>
+          )}
+
+          <BuilderCanvas
+            agentLabel={mode === 'create' ? name || 'New agent' : agent?.name ?? ''}
+            agentModel={model}
+            isActive={mode === 'edit' && agent?.status === 'Active'}
+            attachedSkills={attachedSkills}
+            connectors={connectors}
+            expanded={canvasExpanded}
+            onToggleExpanded={() => setCanvasExpanded((prev) => !prev)}
+            onRemoveSkill={toggleSkill}
+            onRemoveConnector={removeConnector}
+            onDropSkill={attachSkill}
+            onDropConnector={addConnector}
+          />
+
+          <div className="builder-below-canvas-grid">
+            <div className="builder-below-canvas-main">
+              <section className="panel builder-instructions-panel">
+                <div className="panel-header">
+                  <h2>Instructions / system prompt</h2>
+                </div>
+                <textarea
+                  className="text-input mono"
+                  rows={6}
+                  placeholder="No instructions added yet."
+                  value={instructions}
+                  onChange={(event) => setInstructions(event.target.value)}
+                />
+              </section>
+
+              <section className="panel builder-actions-panel">
+                <div className="panel-header">
+                  <h2>Actions</h2>
+                </div>
+                <p className="page-subtitle">What this agent can do on its own.</p>
+                {toolOptions.length === 0 ? (
+                  <EmptyState message="No actions available." />
+                ) : (
+                  <div className="builder-actions-grid">
+                    {toolOptions.map((tool) => (
+                      <label key={tool} className="builder-action-toggle">
+                        <input type="checkbox" checked={enabledTools.includes(tool)} onChange={() => toggleTool(tool)} />
+                        <span className="mono">{tool}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {mode === 'edit' && agent && (
+              <section className="panel builder-below-canvas-side">
+                <div className="panel-header">
+                  <h2>Recent sessions</h2>
+                </div>
+                {sessions.length === 0 ? (
+                  <EmptyState message="No sessions yet." />
+                ) : (
+                  <ul className="mini-list">
+                    {sessions.map((session) => (
+                      <li key={session.id} className="mini-list-item">
+                        <div>
+                          <div className="mini-list-title">{session.id}</div>
+                        </div>
+                        <Badge
+                          label={session.status}
+                          tone={
+                            session.status.toLowerCase() === 'failed'
+                              ? 'danger'
+                              : session.status.toLowerCase() === 'running'
+                                ? 'warning'
+                                : 'positive'
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {confirmDelete && agent && (
+        <div className="modal-overlay" onClick={() => setConfirmDelete(false)}>
+          <div className="modal modal-small" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Delete this agent?</h2>
+            </div>
+            <p>This action can't be undone.</p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  onDelete(agent.id)
+                  setConfirmDelete(false)
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showLogs && agent && (
+        <div className="modal-overlay" onClick={() => setShowLogs(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Logs — {agent.name}</h2>
+              <button type="button" className="modal-close" onClick={() => setShowLogs(false)} aria-label="Close">
+                ×
+              </button>
+            </div>
+            {sessions.length === 0 ? (
+              <EmptyState message="No sessions yet." />
+            ) : (
+              <pre className="log-view">
+                {sessions.map((session) => `[${session.started_at}] session ${session.id} — ${session.status}`).join('\n')}
+              </pre>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface BuilderCanvasProps {
+  agentLabel: string
+  agentModel: string
+  isActive: boolean
+  attachedSkills: Skill[]
+  connectors: AgentConnector[]
+  expanded: boolean
+  onToggleExpanded: () => void
+  onRemoveSkill: (skillId: string) => void
+  onRemoveConnector: (name: string) => void
+  onDropSkill: (skillId: string) => void
+  onDropConnector: (connector: AgentConnector) => void
+}
+
+function laneY(index: number, count: number): number {
+  if (count <= 1) return 50
+  return 10 + index * (80 / (count - 1))
+}
+
+function BuilderCanvas({
+  agentLabel,
+  agentModel,
+  isActive,
+  attachedSkills,
+  connectors,
+  expanded,
+  onToggleExpanded,
+  onRemoveSkill,
+  onRemoveConnector,
+  onDropSkill,
+  onDropConnector,
+}: BuilderCanvasProps) {
+  const [dragOver, setDragOver] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({})
+  const [draggingKey, setDraggingKey] = useState<string | null>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
+
+  function resolvePosition(key: string, defaultX: number, defaultY: number) {
+    return positions[key] ?? { x: defaultX, y: defaultY }
+  }
+
+  const skillPoints = attachedSkills.map((skill, i) => {
+    const pos = resolvePosition(skill.id, 10, laneY(i, attachedSkills.length))
+    return { skill, x: pos.x, y: pos.y }
+  })
+  const connectorPoints = connectors.map((connector, i) => {
+    const pos = resolvePosition(connector.name, 90, laneY(i, connectors.length))
+    return { connector, x: pos.x, y: pos.y }
+  })
+
+  function zoomBy(delta: number) {
+    setZoom((prev) => Math.min(1.6, Math.max(0.6, Math.round((prev + delta) * 10) / 10)))
+  }
+
+  function startNodeDrag(key: string, defaultX: number, defaultY: number) {
+    return (event: React.MouseEvent) => {
+      if ((event.target as HTMLElement).closest('.builder-node-remove')) return
+      event.preventDefault()
+      const origin = resolvePosition(key, defaultX, defaultY)
+      const startX = event.clientX
+      const startY = event.clientY
+      setDraggingKey(key)
+
+      function handleMove(moveEvent: MouseEvent) {
+        const rect = viewportRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const dx = ((moveEvent.clientX - startX) / rect.width) * 100
+        const dy = ((moveEvent.clientY - startY) / rect.height) * 100
+        setPositions((prev) => ({
+          ...prev,
+          [key]: {
+            x: Math.min(96, Math.max(4, origin.x + dx)),
+            y: Math.min(94, Math.max(6, origin.y + dy)),
+          },
+        }))
+      }
+
+      function handleUp() {
+        setDraggingKey(null)
+        window.removeEventListener('mousemove', handleMove)
+        window.removeEventListener('mouseup', handleUp)
+      }
+
+      window.addEventListener('mousemove', handleMove)
+      window.addEventListener('mouseup', handleUp)
+    }
+  }
+
+  function handleDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDragOver(false)
+    const raw = event.dataTransfer.getData(DRAG_MIME)
+    if (!raw) return
+    try {
+      const payload = JSON.parse(raw) as { kind: string; id?: string; name?: string; url?: string }
+      const rect = viewportRef.current?.getBoundingClientRect()
+      const dropPos = rect
+        ? {
+            x: Math.min(96, Math.max(4, ((event.clientX - rect.left) / rect.width) * 100)),
+            y: Math.min(94, Math.max(6, ((event.clientY - rect.top) / rect.height) * 100)),
+          }
+        : null
+
+      if (payload.kind === 'skill' && payload.id) {
+        onDropSkill(payload.id)
+        if (dropPos) setPositions((prev) => ({ ...prev, [payload.id!]: dropPos }))
+      }
+      if (payload.kind === 'connector' && payload.name) {
+        onDropConnector({ name: payload.name, url: payload.url ?? '' })
+        if (dropPos) setPositions((prev) => ({ ...prev, [payload.name!]: dropPos }))
+      }
+    } catch {
+      // ignore malformed drag payloads
+    }
+  }
+
+  return (
+    <>
+      {expanded && <div className="builder-canvas-backdrop" onClick={onToggleExpanded} />}
+      <div
+        className={`panel builder-canvas${expanded ? ' builder-canvas-fullscreen' : ''}${dragOver ? ' drag-over' : ''}`}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
+      >
+        <div className="builder-canvas-toolbar-controls">
+          <div className="builder-canvas-zoom">
+            <button type="button" onClick={() => zoomBy(-0.1)} disabled={zoom <= 0.6} aria-label="Zoom out">
+              <ZoomOutIcon />
+            </button>
+            <span className="builder-canvas-zoom-level">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => zoomBy(0.1)} disabled={zoom >= 1.6} aria-label="Zoom in">
+              <ZoomInIcon />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="builder-canvas-expand-btn"
+            onClick={onToggleExpanded}
+            aria-label={expanded ? 'Exit full screen' : 'Full screen'}
+            title={expanded ? 'Exit full screen' : 'Full screen'}
+          >
+            {expanded ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+        </div>
+
+        <div
+          className={`builder-canvas-viewport${draggingKey ? ' dragging' : ''}`}
+          style={{ transform: `scale(${zoom})` }}
+          ref={viewportRef}
+        >
+          <svg className="builder-canvas-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="brain-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" style={{ stopColor: 'var(--accent)' }} />
+                <stop offset="35%" style={{ stopColor: 'var(--violet)' }} />
+                <stop offset="65%" style={{ stopColor: 'var(--blue)' }} />
+                <stop offset="100%" style={{ stopColor: 'var(--teal)' }} />
+                <animateTransform
+                  attributeName="gradientTransform"
+                  type="rotate"
+                  from="0 0.5 0.5"
+                  to="360 0.5 0.5"
+                  dur="4s"
+                  repeatCount="indefinite"
+                />
+              </linearGradient>
+            </defs>
+            {skillPoints.map(({ x, y }) => (
+              <path
+                key={`skill-line-${x}-${y}`}
+                className="builder-flow-line builder-flow-line-skill"
+                d={`M 50 50 C ${(50 + x) / 2} 50, ${x + 20} ${y}, ${x + 12} ${y}`}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+            {connectorPoints.map(({ x, y }) => (
+              <path
+                key={`conn-line-${x}-${y}`}
+                className="builder-flow-line builder-flow-line-connector"
+                d={`M 50 50 C ${(50 + x) / 2} 50, ${x - 20} ${y}, ${x - 12} ${y}`}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+
+          <div
+            className={`builder-node builder-node-core${isActive ? ' running' : ''}`}
+            style={{ left: '50%', top: '50%' }}
+            title={`${agentLabel || 'Unnamed agent'} — ${agentModel}`}
+          >
+            <div className="builder-core-wrap">
+              <div className="builder-core-ring" />
+              <span className="builder-core-icon">
+                <span className="builder-core-wave wave-1" />
+                <span className="builder-core-wave wave-2" />
+                <BrainIcon stroke="url(#brain-gradient)" size={34} />
+                {isActive && (
+                  <span className="builder-core-live" title="Live">
+                    <span className="builder-core-live-ping" />
+                  </span>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {skillPoints.length === 0 ? (
+            <div className="builder-empty-slot" style={{ left: '10%', top: '50%' }}>
+              <span className="plus">＋</span>
+              Drag a capability here, or attach from the library
+            </div>
+          ) : (
+            skillPoints.map(({ skill, x, y }) => (
+              <div
+                key={skill.id}
+                className={`builder-node builder-node-skill${draggingKey === skill.id ? ' dragging' : ''}`}
+                style={{ left: `${x}%`, top: `${y}%`, zIndex: draggingKey === skill.id ? 5 : undefined }}
+                onMouseDown={startNodeDrag(skill.id, x, y)}
+              >
+                <button
+                  type="button"
+                  className="builder-node-remove"
+                  onClick={() => onRemoveSkill(skill.id)}
+                  aria-label={`Detach ${skill.display_title}`}
+                >
+                  ×
+                </button>
+                <div className="builder-node-title">{skill.display_title}</div>
+                <div className="builder-node-sub">{skill.source}</div>
+                <span className="node-tag skill">capability</span>
+              </div>
+            ))
+          )}
+
+          {connectorPoints.length === 0 ? (
+            <div className="builder-empty-slot" style={{ left: '90%', top: '50%' }}>
+              <span className="plus">＋</span>
+              Drag a connector here, or add from the library
+            </div>
+          ) : (
+            connectorPoints.map(({ connector, x, y }) => (
+              <div
+                key={connector.name}
+                className={`builder-node builder-node-connector${draggingKey === connector.name ? ' dragging' : ''}`}
+                style={{ left: `${x}%`, top: `${y}%`, zIndex: draggingKey === connector.name ? 5 : undefined }}
+                onMouseDown={startNodeDrag(connector.name, x, y)}
+              >
+                <button
+                  type="button"
+                  className="builder-node-remove"
+                  onClick={() => onRemoveConnector(connector.name)}
+                  aria-label={`Remove ${connector.name}`}
+                >
+                  ×
+                </button>
+                <div className="builder-node-title">{connector.name}</div>
+                <div className="builder-node-sub mono">{connector.url}</div>
+                <span className="node-tag connector">connector</span>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="builder-canvas-legend">
+          <span>
+            <span className="legend-dot legend-dot-skill" /> Capability
+          </span>
+          <span>
+            <span className="legend-dot legend-dot-connector" /> Connector
+          </span>
+        </div>
+      </div>
+    </>
+  )
+}
+
+interface CopilotPanelProps {
+  availableSkills: Skill[]
+  attachedSkillIds: string[]
+  attachedConnectorNames: string[]
+  onAttachSkill: (skillId: string) => void
+  onAttachConnector: (connector: AgentConnector) => void
+}
+
+function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorNames, onAttachSkill, onAttachConnector }: CopilotPanelProps) {
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [events, setEvents] = useState<ApiSessionEventOut[]>([])
+  const [input, setInput] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api.copilot
+      .createSession()
+      .then((session) => {
+        if (!cancelled) setSessionId(session.id)
+      })
+      .catch(() => {
+        if (!cancelled) setError('Copilot is unavailable right now.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
+  }, [events])
+
+  async function pollEvents(id: string) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await api.copilot.events(id)
+      setEvents(res.events)
+      const last = res.events[res.events.length - 1]
+      if (last && last.role === 'assistant' && last.kind === 'text') return
+      await new Promise((resolve) => setTimeout(resolve, 1100))
+    }
+  }
+
+  async function send() {
+    const text = input.trim()
+    if (!text || !sessionId || sending) return
+    setSending(true)
+    setError(null)
+    setInput('')
+    try {
+      await api.copilot.sendMessage(sessionId, { text })
+      await pollEvents(sessionId)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to reach the copilot.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <aside className="panel builder-copilot">
+      <div className="panel-header builder-copilot-header">
+        <div className="card-title-group">
+          <span className="icon-chip icon-chip-sm">
+            <SparkleIcon />
+          </span>
+          <h2>Agent copilot</h2>
+        </div>
+      </div>
+      <p className="builder-copilot-hint">
+        Describe what you want this agent to do — I'll suggest capabilities and connectors to attach.
+      </p>
+
+      <div className="builder-copilot-messages" ref={listRef}>
+        {events.length === 0 && !error && (
+          <div className="builder-copilot-empty">Try: "Handle refund requests and post updates in Slack."</div>
+        )}
+        {events.map((event, index) => {
+          if (event.kind === 'tool_use' && event.name === 'attach_skill') {
+            const skillId = (event.input?.skill_id as string) ?? ''
+            const title = (event.input?.display_title as string) ?? skillId
+            const known = availableSkills.some((s) => s.id === skillId)
+            const attached = attachedSkillIds.includes(skillId)
+            return (
+              <div key={index} className="builder-suggestion-chip">
+                <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
+                  <SkillsIcon />
+                </span>
+                <span className="builder-suggestion-label">Suggested capability: {title}</span>
+                <button
+                  type="button"
+                  className="btn btn-secondary builder-attach-btn"
+                  disabled={!known || attached}
+                  onClick={() => onAttachSkill(skillId)}
+                >
+                  {attached ? 'Attached' : 'Attach'}
+                </button>
+              </div>
+            )
+          }
+          if (event.kind === 'tool_use' && event.name === 'attach_connector') {
+            const connectorName = (event.input?.name as string) ?? 'Connector'
+            const url = (event.input?.url as string) ?? ''
+            const attached = attachedConnectorNames.includes(connectorName)
+            return (
+              <div key={index} className="builder-suggestion-chip">
+                <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                  <PlugIcon />
+                </span>
+                <span className="builder-suggestion-label">Suggested connector: {connectorName}</span>
+                <button
+                  type="button"
+                  className="btn btn-secondary builder-attach-btn"
+                  disabled={attached}
+                  onClick={() => onAttachConnector({ name: connectorName, url })}
+                >
+                  {attached ? 'Added' : 'Add'}
+                </button>
+              </div>
+            )
+          }
+          if (event.kind === 'text') {
+            return (
+              <div key={index} className={`builder-chat-bubble ${event.role === 'user' ? 'user' : 'assistant'}`}>
+                {event.text}
+              </div>
+            )
+          }
+          return null
+        })}
+        {sending && <div className="builder-chat-bubble assistant builder-chat-thinking">Thinking…</div>}
+      </div>
+
+      {error && <p className="field-error">{error}</p>}
+
+      <form
+        className="builder-copilot-input-row"
+        onSubmit={(event) => {
+          event.preventDefault()
+          send()
+        }}
+      >
+        <input
+          className="text-input"
+          placeholder="Describe the agent you want…"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          disabled={!sessionId}
+        />
+        <button type="submit" className="btn btn-primary builder-send-btn" disabled={!sessionId || sending} aria-label="Send">
+          <SendIcon />
+        </button>
+      </form>
+    </aside>
+  )
+}

@@ -1,19 +1,15 @@
-import { useState } from 'react'
 import type { Agent } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
-import { CreateAgentModal } from '../components/CreateAgentModal'
 import { AgentsIcon } from '../components/icons'
 
 interface AgentsPageProps {
   agents: Agent[]
   onOpenAgent: (id: string) => void
-  onCreateAgent: (input: { name: string; description: string; model: string }) => void
+  onCreateAgent: () => void
 }
 
 export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPageProps) {
-  const [showCreate, setShowCreate] = useState(false)
-
   return (
     <div className="page">
       <div className="page-header">
@@ -23,13 +19,13 @@ export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPagePro
             The AI assistants you've built — each with its own purpose, instructions, and capabilities.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
+        <button type="button" className="btn btn-primary" onClick={onCreateAgent}>
           Create agent
         </button>
       </div>
 
       {agents.length === 0 ? (
-        <EmptyState message="No agents found for this API key." actionLabel="Create agent" onAction={() => setShowCreate(true)} />
+        <EmptyState message="No agents found for this API key." actionLabel="Create agent" onAction={onCreateAgent} />
       ) : (
         <div className="card-grid">
           {agents.map((agent) => (
@@ -55,16 +51,6 @@ export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPagePro
             </button>
           ))}
         </div>
-      )}
-
-      {showCreate && (
-        <CreateAgentModal
-          onClose={() => setShowCreate(false)}
-          onCreate={(input) => {
-            onCreateAgent(input)
-            setShowCreate(false)
-          }}
-        />
       )}
     </div>
   )

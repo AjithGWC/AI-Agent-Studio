@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { Vault } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
@@ -38,7 +39,7 @@ export function VaultsPage({ vaults, onCreate, onAddSecret }: VaultsPageProps) {
             <div key={vault.id} className="card">
               <div className="card-top">
                 <div className="card-title-group">
-                  <span className="icon-chip icon-chip-sm">
+                  <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--rose)' } as CSSProperties}>
                     <VaultsIcon />
                   </span>
                   <h3>{vault.name}</h3>

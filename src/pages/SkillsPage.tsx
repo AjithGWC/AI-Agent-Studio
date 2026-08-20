@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { Skill } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { CreateSkillModal } from '../components/CreateSkillModal'
@@ -37,7 +38,7 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
             <div key={skill.id} className="card">
               <div className="card-top">
                 <div className="card-title-group">
-                  <span className="icon-chip icon-chip-sm">
+                  <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
                     <SkillsIcon />
                   </span>
                   <h3>{skill.display_title}</h3>

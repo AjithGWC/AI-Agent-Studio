@@ -25,12 +25,33 @@
   --warning: #a5760f;
   --warning-bg: rgba(165, 118, 15, 0.12);
 
+  /* Section accents — one hue per area of the app, same formula as --accent */
+  --violet: #7c5aa6;
+  --violet-bg: rgba(124, 90, 166, 0.1);
+  --violet-border: rgba(124, 90, 166, 0.4);
+
+  --teal: #1f8a76;
+  --teal-bg: rgba(31, 138, 118, 0.1);
+  --teal-border: rgba(31, 138, 118, 0.38);
+
+  --blue: #3b6fa8;
+  --blue-bg: rgba(59, 111, 168, 0.1);
+  --blue-border: rgba(59, 111, 168, 0.38);
+
+  --rose: #a8497e;
+  --rose-bg: rgba(168, 73, 126, 0.1);
+  --rose-border: rgba(168, 73, 126, 0.38);
+
   --shadow:
     rgba(28, 26, 23, 0.12) 0 12px 24px -8px, rgba(28, 26, 23, 0.08) 0 4px 8px -2px;
   --shadow-sm: rgba(28, 26, 23, 0.08) 0 1px 3px 0;
+  --shadow-lift:
+    rgba(28, 26, 23, 0.16) 0 20px 36px -12px, rgba(28, 26, 23, 0.08) 0 6px 12px -4px;
+  --shadow-glow: rgba(192, 90, 52, 0.16) 0 10px 28px -6px;
   --radius: 12px;
   --radius-sm: 8px;
   --radius-lg: 16px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --serif: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -73,9 +94,28 @@
     --warning: #d9a441;
     --warning-bg: rgba(217, 164, 65, 0.14);
 
+    --violet: #b79ce0;
+    --violet-bg: rgba(183, 156, 224, 0.16);
+    --violet-border: rgba(183, 156, 224, 0.4);
+
+    --teal: #4bcdb3;
+    --teal-bg: rgba(75, 205, 179, 0.15);
+    --teal-border: rgba(75, 205, 179, 0.4);
+
+    --blue: #7fb0e8;
+    --blue-bg: rgba(127, 176, 232, 0.15);
+    --blue-border: rgba(127, 176, 232, 0.4);
+
+    --rose: #d98cba;
+    --rose-bg: rgba(217, 140, 186, 0.15);
+    --rose-border: rgba(217, 140, 186, 0.4);
+
     --shadow:
       rgba(0, 0, 0, 0.45) 0 12px 24px -8px, rgba(0, 0, 0, 0.3) 0 4px 8px -2px;
     --shadow-sm: rgba(0, 0, 0, 0.35) 0 1px 3px 0;
+    --shadow-lift:
+      rgba(0, 0, 0, 0.55) 0 20px 36px -12px, rgba(0, 0, 0, 0.35) 0 6px 12px -4px;
+    --shadow-glow: rgba(224, 131, 85, 0.2) 0 10px 28px -6px;
   }
 }
 
@@ -85,6 +125,10 @@
 
 body {
   margin: 0;
+  background:
+    radial-gradient(760px 420px at 12% -8%, var(--accent-bg), transparent 60%),
+    var(--paper);
+  background-attachment: fixed;
 }
 
 #root {

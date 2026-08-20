@@ -1,0 +1,193 @@
+{
+  "agents": [
+    {
+      "id": "agent_support_001",
+      "name": "Support Assistant",
+      "description": "Handles first-line customer support questions and escalates when needed.",
+      "model": { "id": "claude-sonnet-4-5", "speed": "balanced" },
+      "version": 3,
+      "archived_at": null,
+      "created_at": "2026-07-02T09:15:00Z",
+      "updated_at": "2026-08-14T11:42:00Z",
+      "system": "You are a support assistant for Agent Studio. Be concise, cite the relevant capability when you use one, and escalate billing disputes to a human.",
+      "tools": [
+        {
+          "type": "agent_toolset_20260401",
+          "default_config": { "enabled": false },
+          "configs": [
+            { "name": "read", "enabled": true },
+            { "name": "web_search", "enabled": true }
+          ]
+        }
+      ],
+      "mcp_servers": [],
+      "skills": [
+        { "skill_id": "skill_refund_policy", "type": "capability", "version": "1" }
+      ],
+      "metadata": {}
+    },
+    {
+      "id": "agent_sales_002",
+      "name": "Sales Qualifier",
+      "description": "Qualifies inbound leads and drafts follow-up emails.",
+      "model": { "id": "claude-haiku-4-5", "speed": "fast" },
+      "version": 1,
+      "archived_at": null,
+      "created_at": "2026-07-20T14:05:00Z",
+      "updated_at": "2026-07-20T14:05:00Z",
+      "system": "You qualify inbound leads against our ICP and draft a short follow-up email.",
+      "tools": [],
+      "mcp_servers": [],
+      "skills": [],
+      "metadata": {}
+    },
+    {
+      "id": "agent_legacy_003",
+      "name": "Legacy Onboarding Bot",
+      "description": "Retired onboarding flow, kept for reference.",
+      "model": { "id": "claude-opus-4-5", "speed": "thorough" },
+      "version": 5,
+      "archived_at": "2026-05-01T00:00:00Z",
+      "created_at": "2026-01-10T08:00:00Z",
+      "updated_at": "2026-05-01T00:00:00Z",
+      "system": "Deprecated — replaced by Support Assistant.",
+      "tools": [],
+      "mcp_servers": [],
+      "skills": [],
+      "metadata": {}
+    }
+  ],
+  "skills": [
+    {
+      "id": "skill_refund_policy",
+      "display_title": "Refund Policy Lookup",
+      "latest_version": "1",
+      "source": "Manual entry",
+      "created_at": "2026-06-11T10:00:00Z",
+      "updated_at": "2026-06-11T10:00:00Z"
+    },
+    {
+      "id": "skill_lead_scoring",
+      "display_title": "Lead Scoring Rubric",
+      "latest_version": "2",
+      "source": "Imported",
+      "created_at": "2026-07-01T10:00:00Z",
+      "updated_at": "2026-07-18T10:00:00Z"
+    }
+  ],
+  "files": [
+    {
+      "id": "file_faq_001",
+      "filename": "support-faq.md",
+      "mime_type": "text/markdown",
+      "size_bytes": 4820,
+      "downloadable": true,
+      "created_at": "2026-06-10T09:00:00Z"
+    },
+    {
+      "id": "file_pricing_002",
+      "filename": "pricing-sheet.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 128340,
+      "downloadable": true,
+      "created_at": "2026-07-05T09:00:00Z"
+    }
+  ],
+  "environments": [
+    {
+      "id": "env_prod_001",
+      "name": "Production",
+      "description": "Live workspace used by real customer traffic.",
+      "config": {},
+      "scope": "Production",
+      "archived_at": null,
+      "created_at": "2026-05-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    },
+    {
+      "id": "env_staging_002",
+      "name": "Staging",
+      "description": "Pre-release testing workspace.",
+      "config": {},
+      "scope": "Staging",
+      "archived_at": null,
+      "created_at": "2026-05-01T09:00:00Z",
+      "updated_at": "2026-07-15T09:00:00Z"
+    }
+  ],
+  "vaults": [
+    {
+      "id": "vault_prod_001",
+      "display_name": "Production Secrets",
+      "archived_at": null,
+      "created_at": "2026-05-01T09:00:00Z",
+      "updated_at": "2026-08-10T09:00:00Z"
+    },
+    {
+      "id": "vault_dev_002",
+      "display_name": "Developer Sandbox",
+      "archived_at": null,
+      "created_at": "2026-06-01T09:00:00Z",
+      "updated_at": "2026-06-01T09:00:00Z"
+    }
+  ],
+  "credentials": {
+    "vault_prod_001": [
+      {
+        "id": "cred_stripe_001",
+        "vault_id": "vault_prod_001",
+        "display_name": "STRIPE_API_KEY",
+        "auth": { "type": "environment_variable" },
+        "created_at": "2026-05-02T09:00:00Z",
+        "updated_at": "2026-05-02T09:00:00Z"
+      }
+    ],
+    "vault_dev_002": []
+  },
+  "sessions": [
+    {
+      "id": "session_001",
+      "title": "Refund question walkthrough",
+      "status": "completed",
+      "agent_id": "agent_support_001",
+      "agent_name": "Support Assistant",
+      "environment_id": "env_prod_001",
+      "created_at": "2026-08-13T10:00:00Z",
+      "updated_at": "2026-08-13T10:04:00Z",
+      "archived_at": null
+    },
+    {
+      "id": "session_002",
+      "title": "Refund question walkthrough",
+      "status": "completed",
+      "agent_id": "agent_support_001",
+      "agent_name": "Support Assistant",
+      "environment_id": "env_prod_001",
+      "created_at": "2026-08-13T10:00:00Z",
+      "updated_at": "2026-08-13T10:04:00Z",
+      "archived_at": null
+    },
+    {
+      "id": "session_003",
+      "title": "Refund question walkthrough",
+      "status": "completed",
+      "agent_id": "agent_support_001",
+      "agent_name": "Support Assistant",
+      "environment_id": "env_prod_001",
+      "created_at": "2026-08-13T10:00:00Z",
+      "updated_at": "2026-08-13T10:04:00Z",
+      "archived_at": null
+    },
+    {
+      "id": "session_002",
+      "title": "Lead qualification test",
+      "status": "running",
+      "agent_id": "agent_sales_002",
+      "agent_name": "Sales Qualifier",
+      "environment_id": "env_staging_002",
+      "created_at": "2026-08-19T08:00:00Z",
+      "updated_at": "2026-08-19T08:01:00Z",
+      "archived_at": null
+    }
+  ]
+}

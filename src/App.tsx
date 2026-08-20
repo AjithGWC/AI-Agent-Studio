@@ -5,14 +5,14 @@ import { Sidebar } from './components/Sidebar'
 import { ConnectPage } from './pages/ConnectPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { AgentsPage } from './pages/AgentsPage'
-import { AgentDetailPage } from './pages/AgentDetailPage'
+import { AgentBuilderPage } from './pages/AgentBuilderPage'
 import { SkillsPage } from './pages/SkillsPage'
 import { FilesPage } from './pages/FilesPage'
 import { EnvironmentsPage } from './pages/EnvironmentsPage'
 import { VaultsPage } from './pages/VaultsPage'
 import { api, ApiError } from './api/client'
 import { mapAgent, mapEnvironment, mapFile, mapSession, mapSkill, mapVault } from './api/mappers'
-import type { Agent, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
+import type { Agent, AgentConnector, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
 
 const SIDEBAR_COLLAPSED_KEY = 'agent-studio.sidebar-collapsed'
 
@@ -20,6 +20,7 @@ function Workspace() {
   const { disconnect } = useApiKey()
   const [view, setView] = useState<ViewName>('dashboard')
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
+  const [builderMode, setBuilderMode] = useState<'create' | 'edit'>('create')
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true')
 
   const [agents, setAgents] = useState<Agent[]>([])
@@ -28,6 +29,7 @@ function Workspace() {
   const [environments, setEnvironments] = useState<Environment[]>([])
   const [vaults, setVaults] = useState<Vault[]>([])
   const [agentSessions, setAgentSessions] = useState<Record<string, Session[]>>({})
+  const [toolOptions, setToolOptions] = useState<string[]>([])
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -39,16 +41,18 @@ function Workspace() {
       setLoading(true)
       setError(null)
       try {
-        const [agentsRes, skillsRes, filesRes, environmentsRes, vaultsRes] = await Promise.all([
+        const [agentsRes, skillsRes, filesRes, environmentsRes, vaultsRes, toolOptionsRes] = await Promise.all([
           api.agents.list(),
           api.skills.list(),
           api.files.list(),
           api.environments.list(),
           api.vaults.list(),
+          api.agents.toolOptions(),
         ])
         if (cancelled) return
 
-        setAgents(agentsRes.agents.map(mapAgent))
+        setToolOptions(toolOptionsRes.tools)
+        setAgents(agentsRes.agents.map((a) => mapAgent(a, toolOptionsRes.tools)))
         setSkills(skillsRes.skills.map(mapSkill))
         setFiles(filesRes.files.map(mapFile))
         setEnvironments(environmentsRes.environments.map(mapEnvironment))
@@ -83,26 +87,45 @@ function Workspace() {
     setView(nextView)
   }
 
+  function openNewAgentBuilder() {
+    setSelectedAgentId(null)
+    setBuilderMode('create')
+    setView('agent-builder')
+  }
+
   async function openAgent(id: string) {
     setSelectedAgentId(id)
-    setView('agent-detail')
+    setBuilderMode('edit')
+    setView('agent-builder')
     try {
       const [detail, sessionsRes] = await Promise.all([api.agents.get(id), api.sessions.list({ agentId: id })])
-      setAgents((prev) => prev.map((a) => (a.id === id ? mapAgent(detail) : a)))
+      setAgents((prev) => prev.map((a) => (a.id === id ? mapAgent(detail, toolOptions) : a)))
       setAgentSessions((prev) => ({ ...prev, [id]: sessionsRes.sessions.map(mapSession) }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load agent details.')
     }
   }
 
-  async function createAgent(input: { name: string; description: string; model: string }) {
+  async function createAgent(input: {
+    name: string
+    description: string
+    model: string
+    skillIds: string[]
+    connectors: AgentConnector[]
+    instructions: string
+    enabledTools: string[]
+  }) {
     try {
       const created = await api.agents.create({
         name: input.name,
         model: input.model,
         description: input.description || null,
+        system: input.instructions || null,
+        skills: input.skillIds.map((skillId) => ({ skill_id: skillId })),
+        mcp_servers: input.connectors.map((c) => ({ name: c.name, url: c.url, type: c.type })),
+        enabled_tools: input.enabledTools,
       })
-      const agent = mapAgent(created)
+      const agent = mapAgent(created, toolOptions)
       setAgents((prev) => [agent, ...prev])
       openAgent(agent.id)
     } catch (err) {
@@ -115,8 +138,11 @@ function Workspace() {
       const result = await api.agents.update(updated.id, {
         version: updated.version,
         system: updated.instructions,
+        skills: updated.skillIds.map((skillId) => ({ skill_id: skillId })),
+        mcp_servers: updated.connectors.map((c) => ({ name: c.name, url: c.url, type: c.type })),
+        enabled_tools: updated.enabledTools,
       })
-      setAgents((prev) => prev.map((a) => (a.id === updated.id ? mapAgent(result) : a)))
+      setAgents((prev) => prev.map((a) => (a.id === updated.id ? mapAgent(result, toolOptions) : a)))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to save agent.')
     }
@@ -257,20 +283,23 @@ function Workspace() {
                 skills={skills}
                 files={files}
                 vaults={vaults}
-                onCreateAgent={() => setView('agents')}
+                onCreateAgent={openNewAgentBuilder}
                 onOpenAgent={openAgent}
                 onViewAllAgents={() => setView('agents')}
               />
             )}
 
-            {view === 'agents' && <AgentsPage agents={agents} onOpenAgent={openAgent} onCreateAgent={createAgent} />}
+            {view === 'agents' && <AgentsPage agents={agents} onOpenAgent={openAgent} onCreateAgent={openNewAgentBuilder} />}
 
-            {view === 'agent-detail' && selectedAgent && (
-              <AgentDetailPage
-                agent={selectedAgent}
+            {view === 'agent-builder' && (builderMode === 'create' || selectedAgent) && (
+              <AgentBuilderPage
+                mode={builderMode}
+                agent={builderMode === 'edit' ? selectedAgent : null}
                 skills={skills}
-                sessions={agentSessions[selectedAgent.id] ?? []}
+                toolOptions={toolOptions}
+                sessions={selectedAgent ? agentSessions[selectedAgent.id] ?? [] : []}
                 onBack={() => setView('agents')}
+                onCreate={createAgent}
                 onSave={saveAgent}
                 onDelete={deleteAgent}
                 onRun={runAgent}
