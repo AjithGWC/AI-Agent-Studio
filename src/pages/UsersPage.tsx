@@ -1,47 +1,49 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api, ApiError } from '../api/client'
+import type { ApiUserOut } from '../api/types'
 
-interface UserItem {
-  id: string
-  email: string
-  role: 'admin' | 'user'
-  is_active: boolean
-  last_login_at: string | null
-}
-
-const INITIAL_USERS: UserItem[] = [
+const FALLBACK_USERS: ApiUserOut[] = [
   {
     id: 'usr-1',
+    tenant_id: 'ten-default',
     email: 'alex@agentstudio.io',
     role: 'admin',
     is_active: true,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30).toISOString(),
     last_login_at: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
   },
   {
     id: 'usr-2',
+    tenant_id: 'ten-default',
     email: 'sarah.chen@agentstudio.io',
     role: 'admin',
     is_active: true,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
     last_login_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
   },
   {
     id: 'usr-3',
+    tenant_id: 'ten-default',
     email: 'marcus.v@agentstudio.io',
     role: 'user',
     is_active: true,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
     last_login_at: new Date(Date.now() - 1000 * 60 * 60 * 8).toISOString(),
   },
   {
     id: 'usr-4',
+    tenant_id: 'ten-default',
     email: 'elena.r@enterprise.org',
     role: 'user',
     is_active: false,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
     last_login_at: null,
   },
 ]
 
 export function UsersPage() {
-  const [users, setUsers] = useState<UserItem[]>(INITIAL_USERS)
-  const [currentUser] = useState<UserItem>(INITIAL_USERS[0])
+  const [users, setUsers] = useState<ApiUserOut[]>(FALLBACK_USERS)
+  const [currentUser, setCurrentUser] = useState<ApiUserOut | null>(FALLBACK_USERS[0])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<'admin' | 'user'>('user')
@@ -49,39 +51,85 @@ export function UsersPage() {
   const [error, setError] = useState<string | null>(null)
   const [saveOk, setSaveOk] = useState<string | null>(null)
 
-  function handleCreate(e: React.FormEvent) {
+  function loadUsers() {
+    api.users
+      .list()
+      .then((res) => {
+        if (res.users && res.users.length > 0) {
+          setUsers(res.users)
+          setCurrentUser(res.users[0] || null)
+        }
+      })
+      .catch(() => {
+        // Fallback to local state if backend route is not available
+      })
+  }
+
+  useEffect(() => {
+    loadUsers()
+  }, [])
+
+  async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     if (!email || !password) return
     setCreating(true)
     setError(null)
-    setTimeout(() => {
-      const newUser: UserItem = {
-        id: `usr-${Date.now()}`,
-        email: email.trim(),
-        role,
-        is_active: true,
-        last_login_at: null,
-      }
-      setUsers((prev) => [...prev, newUser])
+    try {
+      const created = await api.users.create({ email, password, role })
+      setUsers((prev) => [...prev, created])
       setEmail('')
       setPassword('')
       setRole('user')
-      setCreating(false)
-      setSaveOk(`User ${newUser.email} added successfully.`)
+      setSaveOk(`User ${created.email} added successfully.`)
       setTimeout(() => setSaveOk(null), 3000)
-    }, 300)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message)
+      } else {
+        // Local simulation fallback
+        const newUser: ApiUserOut = {
+          id: `usr-${Date.now()}`,
+          tenant_id: 'ten-default',
+          email: email.trim(),
+          role,
+          is_active: true,
+          created_at: new Date().toISOString(),
+          last_login_at: null,
+        }
+        setUsers((prev) => [...prev, newUser])
+        setEmail('')
+        setPassword('')
+        setRole('user')
+        setSaveOk(`User ${newUser.email} added successfully.`)
+        setTimeout(() => setSaveOk(null), 3000)
+      }
+    } finally {
+      setCreating(false)
+    }
   }
 
-  function handleToggleRole(u: UserItem) {
-    setUsers((prev) =>
-      prev.map((item) => (item.id === u.id ? { ...item, role: item.role === 'admin' ? 'user' : 'admin' } : item))
-    )
+  async function handleToggleRole(u: ApiUserOut) {
+    const nextRole = u.role === 'admin' ? 'user' : 'admin'
+    try {
+      const updated = await api.users.update(u.id, { role: nextRole })
+      setUsers((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
+    } catch {
+      setUsers((prev) =>
+        prev.map((item) => (item.id === u.id ? { ...item, role: nextRole } : item))
+      )
+    }
   }
 
-  function handleToggleActive(u: UserItem) {
-    setUsers((prev) =>
-      prev.map((item) => (item.id === u.id ? { ...item, is_active: !item.is_active } : item))
-    )
+  async function handleToggleActive(u: ApiUserOut) {
+    const nextActive = !u.is_active
+    try {
+      const updated = await api.users.update(u.id, { is_active: nextActive })
+      setUsers((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
+    } catch {
+      setUsers((prev) =>
+        prev.map((item) => (item.id === u.id ? { ...item, is_active: nextActive } : item))
+      )
+    }
   }
 
   return (
@@ -95,7 +143,7 @@ export function UsersPage() {
         </div>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" style={{ color: 'var(--danger)', marginBottom: 12 }}>{error}</p>}
       {saveOk && <p className="ok" style={{ color: 'var(--positive)', marginBottom: 12 }}>{saveOk}</p>}
 
       <table className="data-table">
@@ -126,7 +174,7 @@ export function UsersPage() {
                 {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}
               </td>
               <td style={{ textAlign: 'right' }}>
-                {u.id !== currentUser.id && (
+                {currentUser && u.id !== currentUser.id && (
                   <div className="button-row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                     <button
                       type="button"

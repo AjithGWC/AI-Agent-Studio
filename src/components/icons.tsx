@@ -23,6 +23,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Paperclip,
   Play,
   Plug,
   Plus,
@@ -231,3 +232,12 @@ export function DownloadIcon({ size, ...props }: IconProps) {
 export function TrashIcon({ size, ...props }: IconProps) {
   return <Trash2 strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
 }
+
+export function PaperclipIcon({ size, ...props }: IconProps) {
+  return <Paperclip strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function FileIcon({ size, ...props }: IconProps) {
+  return <FileText strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+

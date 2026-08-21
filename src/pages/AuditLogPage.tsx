@@ -1,4 +1,6 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
+import { api } from '../api/client'
+import type { ApiAuditLogOut, ApiAuditUserSummary } from '../api/types'
 
 function formatDate(iso: string) {
   if (!iso) return '—'
@@ -11,32 +13,7 @@ function formatTokens(n: number | null | undefined) {
   return compactNumber.format(n || 0)
 }
 
-interface UserSummary {
-  user_id: string
-  email: string
-  input_tokens: number
-  output_tokens: number
-  cache_read_input_tokens: number
-  cache_creation_input_tokens: number
-  agents_created: number
-  skills_created: number
-  sessions_created: number
-  copilot_messages: number
-}
-
-interface AuditItem {
-  id: string
-  created_at: string
-  user_id: string
-  user_email: string
-  action: string
-  resource_id?: string
-  resource_name?: string
-  input_tokens?: number | null
-  output_tokens?: number | null
-}
-
-const INITIAL_SUMMARY: UserSummary[] = [
+const FALLBACK_SUMMARY: ApiAuditUserSummary[] = [
   {
     user_id: 'usr-1',
     email: 'alex@agentstudio.io',
@@ -75,7 +52,7 @@ const INITIAL_SUMMARY: UserSummary[] = [
   },
 ]
 
-const INITIAL_ITEMS: AuditItem[] = [
+const FALLBACK_ITEMS: ApiAuditLogOut[] = [
   {
     id: 'aud-1',
     created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
@@ -136,13 +113,108 @@ const INITIAL_ITEMS: AuditItem[] = [
     input_tokens: null,
     output_tokens: null,
   },
+  {
+    id: 'aud-7',
+    created_at: new Date(Date.now() - 1000 * 60 * 500).toISOString(),
+    user_id: 'usr-1',
+    user_email: 'alex@agentstudio.io',
+    action: 'auth.login',
+    resource_name: 'admin@agentstudio.io',
+    input_tokens: null,
+    output_tokens: null,
+  },
+  {
+    id: 'aud-8',
+    created_at: new Date(Date.now() - 1000 * 60 * 650).toISOString(),
+    user_id: 'usr-2',
+    user_email: 'sarah.chen@agentstudio.io',
+    action: 'user.create',
+    resource_name: 'marcus.v@agentstudio.io',
+    input_tokens: null,
+    output_tokens: null,
+  },
+  {
+    id: 'aud-9',
+    created_at: new Date(Date.now() - 1000 * 60 * 800).toISOString(),
+    user_id: 'usr-3',
+    user_email: 'marcus.v@agentstudio.io',
+    action: 'credential.create',
+    resource_name: 'production_database_password',
+    input_tokens: null,
+    output_tokens: null,
+  },
+  {
+    id: 'aud-10',
+    created_at: new Date(Date.now() - 1000 * 60 * 950).toISOString(),
+    user_id: 'usr-1',
+    user_email: 'alex@agentstudio.io',
+    action: 'environment.create',
+    resource_name: 'Staging Environment EU-Central',
+    input_tokens: null,
+    output_tokens: null,
+  },
+  {
+    id: 'aud-11',
+    created_at: new Date(Date.now() - 1000 * 60 * 1200).toISOString(),
+    user_id: 'usr-2',
+    user_email: 'sarah.chen@agentstudio.io',
+    action: 'session.message',
+    resource_name: 'Test Session #410',
+    input_tokens: 5400,
+    output_tokens: 1800,
+  },
+  {
+    id: 'aud-12',
+    created_at: new Date(Date.now() - 1000 * 60 * 1440).toISOString(),
+    user_id: 'usr-1',
+    user_email: 'alex@agentstudio.io',
+    action: 'skill.update',
+    resource_name: 'PDF Extraction Know-How',
+    input_tokens: 1200,
+    output_tokens: 450,
+  },
 ]
 
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
+
 export function AuditLogPage() {
-  const [summary] = useState<UserSummary[]>(INITIAL_SUMMARY)
-  const [items] = useState<AuditItem[]>(INITIAL_ITEMS)
+  const [summary, setSummary] = useState<ApiAuditUserSummary[]>(FALLBACK_SUMMARY)
+  const [items, setItems] = useState<ApiAuditLogOut[]>(FALLBACK_ITEMS)
   const [userFilter, setUserFilter] = useState('')
   const [actionFilter, setActionFilter] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+
+  useEffect(() => {
+    api.auditLogs
+      .summary()
+      .then((res) => {
+        if (res.rows && res.rows.length > 0) setSummary(res.rows)
+      })
+      .catch(() => {
+        // keep fallback
+      })
+  }, [])
+
+  useEffect(() => {
+    api.auditLogs
+      .list({
+        user_id: userFilter || undefined,
+        action: actionFilter || undefined,
+        limit: 200,
+      })
+      .then((res) => {
+        if (res.items && res.items.length > 0) setItems(res.items)
+      })
+      .catch(() => {
+        // keep fallback
+      })
+  }, [userFilter, actionFilter])
+
+  // Reset to page 1 whenever filters change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [userFilter, actionFilter, pageSize])
 
   const filteredItems = useMemo(() => {
     return items.filter((it) => {
@@ -151,6 +223,17 @@ export function AuditLogPage() {
       return true
     })
   }, [items, userFilter, actionFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredItems.slice(start, start + pageSize)
+  }, [filteredItems, safePage, pageSize])
+
+  const startIndex = (safePage - 1) * pageSize + 1
+  const endIndex = Math.min(safePage * pageSize, filteredItems.length)
 
   return (
     <div className="page">
@@ -221,7 +304,25 @@ export function AuditLogPage() {
         </div>
       )}
 
-      <h2 style={{ fontSize: 18, marginBottom: 14 }}>Activity</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+        <h2 style={{ fontSize: 18, margin: 0 }}>Activity</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-muted)' }}>
+          <span>Per page:</span>
+          <select
+            className="text-input"
+            value={pageSize}
+            onChange={(e) => setPageSize(Number(e.target.value))}
+            style={{ width: 70, padding: '4px 8px', fontSize: 12 }}
+          >
+            {PAGE_SIZE_OPTIONS.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       <div className="actions" style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
         <select
           className="text-input"
@@ -267,43 +368,117 @@ export function AuditLogPage() {
       {filteredItems.length === 0 ? (
         <p className="hint" style={{ color: 'var(--text-muted)', fontSize: 13 }}>Nothing matches yet.</p>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Who</th>
-              <th>Action</th>
-              <th>Resource</th>
-              <th>Tokens</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredItems.map((it) => (
-              <tr key={it.id}>
-                <td className="mini-list-time">{formatDate(it.created_at)}</td>
-                <td className="mono">{it.user_email || '—'}</td>
-                <td>
-                  <span className="mono" style={{ fontSize: 11.5, color: 'var(--accent-light)' }}>
-                    {it.action}
-                  </span>
-                </td>
-                <td style={{ fontWeight: 500 }}>{it.resource_name || it.resource_id || '—'}</td>
-                <td
-                  className="mono"
-                  title={
-                    it.input_tokens != null
-                      ? `${it.input_tokens.toLocaleString()} in / ${it.output_tokens?.toLocaleString()} out`
-                      : undefined
-                  }
-                >
-                  {it.input_tokens != null
-                    ? `${formatTokens(it.input_tokens)} in / ${formatTokens(it.output_tokens)} out`
-                    : '—'}
-                </td>
+        <>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Tokens</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {paginatedItems.map((it) => (
+                <tr key={it.id}>
+                  <td className="mini-list-time">{formatDate(it.created_at)}</td>
+                  <td className="mono">{it.user_email || '—'}</td>
+                  <td>
+                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--accent-light)' }}>
+                      {it.action}
+                    </span>
+                  </td>
+                  <td style={{ fontWeight: 500 }}>{it.resource_name || it.resource_id || '—'}</td>
+                  <td
+                    className="mono"
+                    title={
+                      it.input_tokens != null
+                        ? `${it.input_tokens.toLocaleString()} in / ${it.output_tokens?.toLocaleString()} out`
+                        : undefined
+                    }
+                  >
+                    {it.input_tokens != null
+                      ? `${formatTokens(it.input_tokens)} in / ${formatTokens(it.output_tokens)} out`
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Pagination Controls */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginTop: 16,
+              padding: '12px 4px',
+              borderTop: '1px solid var(--border-subtle)',
+              fontSize: 13,
+              color: 'var(--text-muted)',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
+            <div>
+              Showing <strong style={{ color: 'var(--text-h)' }}>{startIndex}</strong>–
+              <strong style={{ color: 'var(--text-h)' }}>{endIndex}</strong> of{' '}
+              <strong style={{ color: 'var(--text-h)' }}>{filteredItems.length}</strong> events
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, margin: '0 4px' }}>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                  .map((p, index, array) => {
+                    const prev = array[index - 1]
+                    const showEllipsis = prev && p - prev > 1
+                    return (
+                      <span key={p} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        {showEllipsis && <span style={{ padding: '0 4px' }}>…</span>}
+                        <button
+                          type="button"
+                          className={`btn ${p === safePage ? 'btn-primary' : 'btn-ghost'}`}
+                          style={{
+                            padding: '4px 8px',
+                            minWidth: 28,
+                            height: 28,
+                            fontSize: 12,
+                            borderRadius: 'var(--radius-sm)',
+                          }}
+                          onClick={() => setCurrentPage(p)}
+                        >
+                          {p}
+                        </button>
+                      </span>
+                    )
+                  })}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   )

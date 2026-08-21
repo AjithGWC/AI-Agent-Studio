@@ -17,9 +17,11 @@ import {
   SendIcon,
   SkillsIcon,
   SparkleIcon,
+  PaperclipIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from '../components/icons'
+import { AttachFileMenu } from '../components/AttachFileMenu'
 
 const MODEL_OPTIONS = ['claude-opus-4-5', 'claude-sonnet-4-5', 'claude-haiku-4-5']
 
@@ -1086,6 +1088,7 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [events, setEvents] = useState<ApiSessionEventOut[]>([])
   const [input, setInput] = useState('')
+  const [pendingUploads, setPendingUploads] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [showThinking, setShowThinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1121,15 +1124,18 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
   }
 
   async function send() {
-    const text = input.trim()
-    if (!text || !sessionId || sending) return
+    const prefix = pendingUploads.map((name) => `Uploaded: ${name}`).join('\n')
+    const body = input.trim()
+    const fullText = prefix && body ? `${prefix}\n${body}` : prefix || body
+    if (!fullText || !sessionId || sending) return
     setSending(true)
     setShowThinking(true)
     setError(null)
     setInput('')
+    setPendingUploads([])
     const startedAt = Date.now()
     try {
-      await api.copilot.sendMessage(sessionId, { text })
+      await api.copilot.sendMessage(sessionId, { text: fullText })
       await pollEvents(sessionId)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to reach the copilot.')
@@ -1234,6 +1240,21 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
 
       {error && <p className="field-error">{error}</p>}
 
+      {pendingUploads.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 8px 6px' }}>
+          {pendingUploads.map((name, i) => (
+            <span
+              key={`${name}-${i}`}
+              className="badge badge-accent"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 8px' }}
+            >
+              <PaperclipIcon size="xs" />
+              <span>{name}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       <form
         className="builder-copilot-input-row"
         onSubmit={(event) => {
@@ -1241,9 +1262,17 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
           send()
         }}
       >
+        {sessionId && (
+          <AttachFileMenu
+            scope="copilot"
+            resolveSessionId={async () => sessionId}
+            onAttached={(_res, filename) => setPendingUploads((prev) => [...prev, filename])}
+            disabled={!sessionId || sending || showThinking}
+          />
+        )}
         <input
           className="text-input"
-          placeholder="Describe the agent you want…"
+          placeholder="Describe the agent or attach files…"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           disabled={!sessionId || showThinking}
@@ -1251,7 +1280,7 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
         <button
           type="submit"
           className="btn btn-primary builder-send-btn"
-          disabled={!sessionId || sending || showThinking}
+          disabled={!sessionId || sending || showThinking || (!input.trim() && pendingUploads.length === 0)}
           aria-label="Send"
         >
           <SendIcon />

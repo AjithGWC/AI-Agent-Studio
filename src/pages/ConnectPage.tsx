@@ -1,12 +1,10 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useApiKey } from '../context/ApiKeyContext'
+import { api, ApiError } from '../api/client'
 import {
   AgentsIcon,
   BrainIcon,
-  EyeIcon,
-  EyeOffIcon,
   SkillsIcon,
-  SparkleIcon,
   VaultsIcon,
 } from '../components/icons'
 
@@ -16,52 +14,44 @@ const FEATURES = [
   { icon: VaultsIcon, accent: 'rose', title: 'Credentials', copy: 'Secrets and tokens kept locked away from prying eyes.' },
 ] as const
 
-const CONNECT_DELAY_MS = 1000
-
 export function ConnectPage() {
   const { connect } = useApiKey()
-  const [key, setKey] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [remember, setRemember] = useState(true)
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  
+  // Login / Signup state
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [tenantName, setTenantName] = useState('')
   const [status, setStatus] = useState<'idle' | 'connecting' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
 
-  function performConnect(keyToUse: string) {
+  async function handleAuthSubmit(e: FormEvent) {
+    e.preventDefault()
     setStatus('connecting')
     setError(null)
 
-    window.setTimeout(() => {
-      try {
-        connect(keyToUse, remember)
-      } catch {
-        setError('Unable to connect')
-        setStatus('error')
+    try {
+      if (authMode === 'login') {
+        const res = await api.auth.login({ email: email.trim(), password })
+        sessionStorage.setItem('agent-manager-auth', JSON.stringify(res))
+        connect(res.token, true)
+      } else if (authMode === 'signup') {
+        const res = await api.auth.signup({
+          tenant_name: tenantName.trim() || 'My Workspace',
+          email: email.trim(),
+          password,
+        })
+        sessionStorage.setItem('agent-manager-auth', JSON.stringify(res))
+        connect(res.token, true)
       }
-    }, CONNECT_DELAY_MS)
-  }
-
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    const trimmed = key.trim()
-
-    if (!trimmed) {
-      setError('API key is required')
+    } catch (err) {
       setStatus('error')
-      return
+      if (err instanceof ApiError) {
+        setError(err.message)
+      } else {
+        setError('Could not reach backend service. Please check your credentials and ensure the backend is running.')
+      }
     }
-
-    if (trimmed.length < 8) {
-      setError('Invalid API key')
-      setStatus('error')
-      return
-    }
-
-    performConnect(trimmed)
-  }
-
-  function handleQuickDemo() {
-    setKey('sk-agent-demo-key-1234')
-    performConnect('sk-agent-demo-key-1234')
   }
 
   if (status === 'connecting') {
@@ -131,59 +121,121 @@ export function ConnectPage() {
       </section>
 
       <section className="connect-form-side">
-        <form className="connect-card connect-fade-in" style={{ animationDelay: '0.2s' }} onSubmit={handleSubmit}>
-          <h2>Connect your workspace</h2>
-          <p className="connect-subtitle">Add your API key to unlock agent management features.</p>
-
-          <div className="form-group">
-            <label className="field-label" htmlFor="api-key">
-              API key
-            </label>
-            <div className="input-with-action">
-              <input
-                id="api-key"
-                type={showPassword ? 'text' : 'password'}
-                className={`text-input${status === 'error' ? ' input-error' : ''}`}
-                placeholder="Enter your API key"
-                value={key}
-                onChange={(event) => {
-                  setKey(event.target.value)
-                  if (status === 'error') setStatus('idle')
-                }}
-                autoComplete="off"
-                autoFocus
-              />
-              <button
-                type="button"
-                className="input-action-btn"
-                onClick={() => setShowPassword((p) => !p)}
-                title={showPassword ? 'Hide key' : 'Show key'}
-                tabIndex={-1}
-              >
-                {showPassword ? <EyeOffIcon size="sm" /> : <EyeIcon size="sm" />}
-              </button>
-            </div>
-            {status === 'error' && error && <p className="field-error">{error}</p>}
-          </div>
-
-          <label className="remember-row">
-            <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-            <span>Remember this key on this device</span>
-          </label>
-
-          <div className="connect-buttons-stack">
-            <button type="submit" className="btn btn-primary btn-block">
-              Connect
+        <div className="connect-card connect-fade-in" style={{ animationDelay: '0.2s' }}>
+          {/* Auth Tab Switcher */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 20, background: 'var(--surface)', padding: 4, borderRadius: 'var(--radius-sm)' }}>
+            <button
+              type="button"
+              className={`btn ${authMode === 'login' ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ flex: 1, fontSize: 13, padding: '8px 12px' }}
+              onClick={() => { setAuthMode('login'); setError(null) }}
+            >
+              Sign In
             </button>
-
-            <button type="button" className="btn btn-secondary btn-block" onClick={handleQuickDemo}>
-              <SparkleIcon size="xs" />
-              <span>Explore Demo Workspace</span>
+            <button
+              type="button"
+              className={`btn ${authMode === 'signup' ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ flex: 1, fontSize: 13, padding: '8px 12px' }}
+              onClick={() => { setAuthMode('signup'); setError(null) }}
+            >
+              Create Workspace
             </button>
           </div>
 
-          <p className="connect-helper">Your key is stored locally and never shared.</p>
-        </form>
+          {authMode === 'login' && (
+            <form onSubmit={handleAuthSubmit}>
+              <h2>Welcome back</h2>
+              <p className="connect-subtitle">Sign in to build and manage your team's agents.</p>
+
+              <div className="form-group">
+                <label className="field-label">Email</label>
+                <input
+                  type="email"
+                  className="text-input"
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="field-label">Password</label>
+                <input
+                  type="password"
+                  className="text-input"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              {status === 'error' && error && <p className="field-error">{error}</p>}
+
+              <div className="connect-buttons-stack" style={{ marginTop: 22 }}>
+                <button type="submit" className="btn btn-primary btn-block" disabled={!email || !password}>
+                  Sign in
+                </button>
+              </div>
+            </form>
+          )}
+
+          {authMode === 'signup' && (
+            <form onSubmit={handleAuthSubmit}>
+              <h2>Create your workspace</h2>
+              <p className="connect-subtitle">Set up a new workspace for your team as its first admin.</p>
+
+              <div className="form-group">
+                <label className="field-label">Workspace Name</label>
+                <input
+                  type="text"
+                  className="text-input"
+                  placeholder="e.g. Acme AI Labs"
+                  value={tenantName}
+                  onChange={(e) => setTenantName(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="field-label">Email</label>
+                <input
+                  type="email"
+                  className="text-input"
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="field-label">Password</label>
+                <input
+                  type="password"
+                  className="text-input"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              {status === 'error' && error && <p className="field-error">{error}</p>}
+
+              <div className="connect-buttons-stack" style={{ marginTop: 22 }}>
+                <button type="submit" className="btn btn-primary btn-block" disabled={!tenantName || !email || !password}>
+                  Create workspace
+                </button>
+              </div>
+            </form>
+          )}
+
+          <p className="connect-helper">Multi-tenant workspace with role-based access control.</p>
+        </div>
       </section>
     </div>
   )

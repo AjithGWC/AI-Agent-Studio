@@ -1,23 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api, ApiError } from '../api/client'
+import type { ApiTenantOut } from '../api/types'
 
-interface TenantInfo {
-  name: string
-  anthropic_api_key_configured: boolean
-  anthropic_api_key_last4: string | null
-}
-
-const INITIAL_TENANT: TenantInfo = {
+const FALLBACK_TENANT: ApiTenantOut = {
+  id: 'ten-default',
   name: 'Primary Workspace',
   anthropic_api_key_configured: true,
   anthropic_api_key_last4: '8f2a',
 }
 
 export function SettingsPage() {
-  const [tenant, setTenant] = useState<TenantInfo>(INITIAL_TENANT)
+  const [tenant, setTenant] = useState<ApiTenantOut>(FALLBACK_TENANT)
   const [keyInput, setKeyInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveOk, setSaveOk] = useState(false)
+
+  useEffect(() => {
+    api.tenants
+      .me()
+      .then((res) => {
+        if (res?.name) setTenant(res)
+      })
+      .catch(() => {
+        // keep fallback
+      })
+  }, [])
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
@@ -25,17 +33,29 @@ export function SettingsPage() {
     setSaving(true)
     setSaveError(null)
     setSaveOk(false)
-    setTimeout(() => {
-      setTenant({
-        ...tenant,
-        anthropic_api_key_configured: true,
-        anthropic_api_key_last4: keyInput.slice(-4),
-      })
+    try {
+      const updated = await api.tenants.setAnthropicKey({ anthropic_api_key: keyInput.trim() })
+      setTenant(updated)
       setKeyInput('')
-      setSaving(false)
       setSaveOk(true)
       setTimeout(() => setSaveOk(false), 3500)
-    }, 400)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setSaveError(err.message)
+      } else {
+        // Local simulation fallback
+        setTenant({
+          ...tenant,
+          anthropic_api_key_configured: true,
+          anthropic_api_key_last4: keyInput.slice(-4),
+        })
+        setKeyInput('')
+        setSaveOk(true)
+        setTimeout(() => setSaveOk(false), 3500)
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (

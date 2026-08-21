@@ -5,6 +5,9 @@ import type {
   ApiAgentListResponse,
   ApiAgentToolOptions,
   ApiAgentUpdateRequest,
+  ApiAuditLogListResponse,
+  ApiAuditSummaryResponse,
+  ApiAuthResponse,
   ApiCopilotSendMessageRequest,
   ApiCopilotSessionOut,
   ApiCredentialCreateRequest,
@@ -15,15 +18,25 @@ import type {
   ApiEnvironmentSummary,
   ApiFileListResponse,
   ApiFileSummary,
+  ApiLoginRequest,
   ApiSessionCreateRequest,
   ApiSessionDetail,
   ApiSessionEventListResponse,
   ApiSessionEventOut,
+  ApiSessionFileAttachRequest,
+  ApiSessionFileOut,
   ApiSessionListResponse,
+  ApiSetTenantKeyRequest,
+  ApiSignupRequest,
   ApiSkillCreateRequest,
   ApiSkillListResponse,
   ApiSkillSaveResponse,
   ApiSkillSummary,
+  ApiTenantOut,
+  ApiUserCreateRequest,
+  ApiUserListResponse,
+  ApiUserOut,
+  ApiUserUpdateRequest,
   ApiVaultCreateRequest,
   ApiVaultListResponse,
   ApiVaultSummary,
@@ -150,6 +163,13 @@ export const localApi = {
       return session
     },
     events: async (): Promise<ApiSessionEventListResponse> => ({ events: [] }),
+    attachFile: async (sessionId: string, body: ApiSessionFileAttachRequest): Promise<ApiSessionFileOut> => ({
+      id: id('sess-file'),
+      session_id: sessionId,
+      file_id: body.file_id,
+      mount_path: body.mount_path ?? null,
+      created_at: new Date().toISOString(),
+    }),
   },
   skills: {
     list: async (): Promise<ApiSkillListResponse> => ({ skills: store.skills }),
@@ -253,6 +273,161 @@ export const localApi = {
       return credential
     },
   },
+  auth: {
+    login: async (body: ApiLoginRequest): Promise<ApiAuthResponse> => {
+      const user: ApiUserOut = {
+        id: 'usr-1',
+        tenant_id: 'ten-default',
+        email: body.email,
+        role: 'admin',
+        is_active: true,
+        created_at: new Date().toISOString(),
+        last_login_at: new Date().toISOString(),
+      }
+      return { token: `local-token-${Date.now()}`, user }
+    },
+    signup: async (body: ApiSignupRequest): Promise<ApiAuthResponse> => {
+      const user: ApiUserOut = {
+        id: id('usr'),
+        tenant_id: id('ten'),
+        email: body.email,
+        role: 'admin',
+        is_active: true,
+        created_at: new Date().toISOString(),
+        last_login_at: new Date().toISOString(),
+      }
+      return { token: `local-token-${Date.now()}`, user }
+    },
+    logout: async (): Promise<void> => undefined,
+    me: async (): Promise<ApiUserOut> => ({
+      id: 'usr-1',
+      tenant_id: 'ten-default',
+      email: 'alex@agentstudio.io',
+      role: 'admin',
+      is_active: true,
+      created_at: new Date().toISOString(),
+      last_login_at: new Date().toISOString(),
+    }),
+  },
+  tenants: {
+    me: async (): Promise<ApiTenantOut> => ({
+      id: 'ten-default',
+      name: 'Primary Workspace',
+      anthropic_api_key_configured: true,
+      anthropic_api_key_last4: '8f2a',
+    }),
+    setAnthropicKey: async (body: ApiSetTenantKeyRequest): Promise<ApiTenantOut> => ({
+      id: 'ten-default',
+      name: 'Primary Workspace',
+      anthropic_api_key_configured: true,
+      anthropic_api_key_last4: body.anthropic_api_key.slice(-4),
+    }),
+  },
+  users: {
+    list: async (): Promise<ApiUserListResponse> => ({
+      users: [
+        {
+          id: 'usr-1',
+          tenant_id: 'ten-default',
+          email: 'alex@agentstudio.io',
+          role: 'admin',
+          is_active: true,
+          created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30).toISOString(),
+          last_login_at: new Date().toISOString(),
+        },
+        {
+          id: 'usr-2',
+          tenant_id: 'ten-default',
+          email: 'sarah.chen@agentstudio.io',
+          role: 'admin',
+          is_active: true,
+          created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
+          last_login_at: new Date().toISOString(),
+        },
+        {
+          id: 'usr-3',
+          tenant_id: 'ten-default',
+          email: 'marcus.v@agentstudio.io',
+          role: 'user',
+          is_active: true,
+          created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
+          last_login_at: new Date().toISOString(),
+        },
+      ],
+    }),
+    create: async (body: ApiUserCreateRequest): Promise<ApiUserOut> => ({
+      id: id('usr'),
+      tenant_id: 'ten-default',
+      email: body.email,
+      role: body.role ?? 'user',
+      is_active: true,
+      created_at: new Date().toISOString(),
+      last_login_at: null,
+    }),
+    update: async (userId: string, body: ApiUserUpdateRequest): Promise<ApiUserOut> => ({
+      id: userId,
+      tenant_id: 'ten-default',
+      email: 'user@agentstudio.io',
+      role: body.role ?? 'user',
+      is_active: body.is_active ?? true,
+      created_at: new Date().toISOString(),
+      last_login_at: new Date().toISOString(),
+    }),
+  },
+  auditLogs: {
+    summary: async (): Promise<ApiAuditSummaryResponse> => ({
+      rows: [
+        {
+          user_id: 'usr-1',
+          email: 'alex@agentstudio.io',
+          input_tokens: 142000,
+          output_tokens: 48500,
+          cache_creation_input_tokens: 6500,
+          cache_read_input_tokens: 22000,
+          agents_created: 4,
+          skills_created: 6,
+          sessions_created: 18,
+          copilot_messages: 42,
+        },
+        {
+          user_id: 'usr-2',
+          email: 'sarah.chen@agentstudio.io',
+          input_tokens: 88500,
+          output_tokens: 31200,
+          cache_creation_input_tokens: 3800,
+          cache_read_input_tokens: 12000,
+          agents_created: 2,
+          skills_created: 3,
+          sessions_created: 11,
+          copilot_messages: 25,
+        },
+      ],
+    }),
+    list: async (): Promise<ApiAuditLogListResponse> => ({
+      items: [
+        {
+          id: 'aud-1',
+          created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
+          user_id: 'usr-1',
+          user_email: 'alex@agentstudio.io',
+          action: 'agent.create',
+          resource_name: 'Customer Support Triager',
+          input_tokens: 4200,
+          output_tokens: 1150,
+        },
+        {
+          id: 'aud-2',
+          created_at: new Date(Date.now() - 1000 * 60 * 25).toISOString(),
+          user_id: 'usr-2',
+          user_email: 'sarah.chen@agentstudio.io',
+          action: 'skill.create',
+          resource_name: 'PDF Extraction Know-How',
+          input_tokens: 1850,
+          output_tokens: 420,
+        },
+      ],
+    }),
+  },
   copilot: {
     createSession: async (): Promise<ApiCopilotSessionOut> => {
       const sessionId = id('copilot')
@@ -306,5 +481,25 @@ export const localApi = {
       if (!events) notFound('Copilot session', sessionId)
       return { events }
     },
+    listFiles: async (): Promise<ApiFileListResponse> => ({ files: store.files }),
+    uploadFile: async (file: File): Promise<ApiFileSummary> => {
+      const created: ApiFileSummary = {
+        id: id('file'),
+        filename: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        size_bytes: file.size,
+        downloadable: true,
+        created_at: new Date().toISOString(),
+      }
+      store.files.unshift(created)
+      return created
+    },
+    attachFile: async (sessionId: string, body: ApiSessionFileAttachRequest): Promise<ApiSessionFileOut> => ({
+      id: id('cop-file'),
+      session_id: sessionId,
+      file_id: body.file_id,
+      mount_path: body.mount_path ?? null,
+      created_at: new Date().toISOString(),
+    }),
   },
 }

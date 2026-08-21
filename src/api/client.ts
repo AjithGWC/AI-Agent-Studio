@@ -4,6 +4,9 @@ import type {
   ApiAgentListResponse,
   ApiAgentToolOptions,
   ApiAgentUpdateRequest,
+  ApiAuditLogListResponse,
+  ApiAuditSummaryResponse,
+  ApiAuthResponse,
   ApiCopilotSendMessageRequest,
   ApiCopilotSessionOut,
   ApiCredentialCreateRequest,
@@ -14,13 +17,23 @@ import type {
   ApiEnvironmentSummary,
   ApiFileListResponse,
   ApiFileSummary,
+  ApiLoginRequest,
   ApiSessionCreateRequest,
   ApiSessionDetail,
   ApiSessionEventListResponse,
+  ApiSessionFileAttachRequest,
+  ApiSessionFileOut,
   ApiSessionListResponse,
+  ApiSetTenantKeyRequest,
+  ApiSignupRequest,
   ApiSkillCreateRequest,
   ApiSkillListResponse,
   ApiSkillSaveResponse,
+  ApiTenantOut,
+  ApiUserCreateRequest,
+  ApiUserListResponse,
+  ApiUserOut,
+  ApiUserUpdateRequest,
   ApiVaultCreateRequest,
   ApiVaultListResponse,
   ApiVaultSummary,
@@ -30,38 +43,54 @@ import { localApi } from './localData'
 
 export { ApiError }
 
-// Set VITE_DATA_SOURCE=local to develop against the sample data in src/data.json
-// instead of a live backend — no server or API key required.
 const USE_LOCAL_DATA = import.meta.env.VITE_DATA_SOURCE === 'local'
 
-// In dev, requests go through the Vite proxy at /api (see vite.config.ts) so the
-// browser calls same-origin and avoids CORS entirely; the proxy forwards to
-// VITE_API_BASE_URL server-to-server. Production builds call the API directly,
-// which requires the backend to send proper CORS headers.
-const BASE_URL = import.meta.env.DEV
-  ? '/api'
-  : (import.meta.env.VITE_API_BASE_URL).replace(/\/$/, '')
-const API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY || ''
+export const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL ||
+  'http://localhost:8000'
+).replace(/\/$/, '')
+
+function getAuthToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem('agent-manager-auth')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed?.token) return parsed.token
+    }
+  } catch {
+    // fallback
+  }
+  return localStorage.getItem('agent-studio.api-key') || import.meta.env.VITE_ANTHROPIC_API_KEY || null
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
-  if (API_KEY) headers.set('X-Anthropic-Api-Key', API_KEY)
+  const token = getAuthToken()
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+    headers.set('X-Anthropic-Api-Key', token)
+  }
+  headers.set('ngrok-skip-browser-warning', 'true')
+
   if (init?.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
   let response: Response
   try {
-    response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers })
   } catch {
-    throw new ApiError(0, 'Unable to reach the API. Check that the server is running and VITE_API_BASE_URL is correct.')
+    throw new ApiError(0, `Unable to reach the API at ${API_BASE}. Check that the backend server is running.`)
   }
 
   if (!response.ok) {
     let message = `Request failed with status ${response.status}`
     try {
       const body = await response.json()
-      if (typeof body?.detail === 'string') message = body.detail
+      if (typeof body?.message === 'string') message = body.message
+      else if (typeof body?.detail?.message === 'string') message = body.detail.message
+      else if (typeof body?.detail === 'string') message = body.detail
       else if (Array.isArray(body?.detail) && body.detail[0]?.msg) message = body.detail[0].msg
     } catch {
       // ignore body parse failures
@@ -74,7 +103,44 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
+function buildQuery(params?: Record<string, unknown>): string {
+  if (!params) return ''
+  const searchParams = new URLSearchParams()
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      searchParams.set(key, String(val))
+    }
+  })
+  const qs = searchParams.toString()
+  return qs ? `?${qs}` : ''
+}
+
 const liveApi = {
+  auth: {
+    login: (body: ApiLoginRequest) =>
+      request<ApiAuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    signup: (body: ApiSignupRequest) =>
+      request<ApiAuthResponse>('/auth/signup', { method: 'POST', body: JSON.stringify(body) }),
+    logout: () => request<void>('/auth/logout', { method: 'POST' }),
+    me: () => request<ApiUserOut>('/auth/me'),
+  },
+  tenants: {
+    me: () => request<ApiTenantOut>('/tenants/me'),
+    setAnthropicKey: (body: ApiSetTenantKeyRequest) =>
+      request<ApiTenantOut>('/tenants/me/anthropic-key', { method: 'PATCH', body: JSON.stringify(body) }),
+  },
+  users: {
+    list: () => request<ApiUserListResponse>('/users'),
+    create: (body: ApiUserCreateRequest) =>
+      request<ApiUserOut>('/users', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: ApiUserUpdateRequest) =>
+      request<ApiUserOut>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  },
+  auditLogs: {
+    summary: () => request<ApiAuditSummaryResponse>('/audit-logs/summary'),
+    list: (params?: { user_id?: string; action?: string; limit?: number; offset?: number }) =>
+      request<ApiAuditLogListResponse>(`/audit-logs${buildQuery(params)}`),
+  },
   agents: {
     list: (params: { includeArchived?: boolean } = {}) =>
       request<ApiAgentListResponse>(`/agents?limit=100${params.includeArchived ? '&include_archived=true' : ''}`),
@@ -92,6 +158,8 @@ const liveApi = {
     create: (body: ApiSessionCreateRequest) =>
       request<ApiSessionDetail>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
     events: (sessionId: string) => request<ApiSessionEventListResponse>(`/sessions/${sessionId}/events?limit=50`),
+    attachFile: (sessionId: string, body: ApiSessionFileAttachRequest) =>
+      request<ApiSessionFileOut>(`/sessions/${sessionId}/files`, { method: 'POST', body: JSON.stringify(body) }),
   },
   skills: {
     list: () => request<ApiSkillListResponse>('/skills?limit=100'),
@@ -127,6 +195,14 @@ const liveApi = {
       request<unknown>(`/copilot/sessions/${sessionId}/events`, { method: 'POST', body: JSON.stringify(body) }),
     events: (sessionId: string) =>
       request<ApiSessionEventListResponse>(`/copilot/sessions/${sessionId}/events`),
+    listFiles: () => request<ApiFileListResponse>('/copilot/files'),
+    uploadFile: (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return request<ApiFileSummary>('/copilot/files', { method: 'POST', body: form })
+    },
+    attachFile: (sessionId: string, body: ApiSessionFileAttachRequest) =>
+      request<ApiSessionFileOut>(`/copilot/sessions/${sessionId}/files`, { method: 'POST', body: JSON.stringify(body) }),
   },
 }
 

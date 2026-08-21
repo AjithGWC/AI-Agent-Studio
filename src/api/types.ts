@@ -239,3 +239,108 @@ export interface ApiCopilotSessionOut {
 export interface ApiCopilotSendMessageRequest {
   text: string
 }
+
+export type ApiUserRole = 'admin' | 'user'
+
+export interface ApiUserOut {
+  id: string
+  tenant_id: string
+  email: string
+  role: ApiUserRole
+  is_active: boolean
+  created_at: string
+  last_login_at?: string | null
+}
+
+export interface ApiUserListResponse {
+  users: ApiUserOut[]
+}
+
+export interface ApiUserCreateRequest {
+  email: string
+  password: string
+  role?: ApiUserRole
+}
+
+export interface ApiUserUpdateRequest {
+  role?: ApiUserRole | null
+  is_active?: boolean | null
+}
+
+export interface ApiTenantOut {
+  id: string
+  name: string
+  anthropic_api_key_configured: boolean
+  anthropic_api_key_last4?: string | null
+}
+
+export interface ApiSetTenantKeyRequest {
+  anthropic_api_key: string
+}
+
+export interface ApiAuthResponse {
+  token: string
+  user: ApiUserOut
+}
+
+export interface ApiLoginRequest {
+  email: string
+  password: string
+}
+
+export interface ApiSignupRequest {
+  tenant_name: string
+  email: string
+  password: string
+}
+
+export interface ApiAuditUserSummary {
+  user_id: string
+  email: string
+  input_tokens: number
+  output_tokens: number
+  cache_creation_input_tokens: number
+  cache_read_input_tokens: number
+  agents_created: number
+  skills_created: number
+  sessions_created: number
+  copilot_messages: number
+}
+
+export interface ApiAuditSummaryResponse {
+  rows: ApiAuditUserSummary[]
+}
+
+export interface ApiAuditLogOut {
+  id: string
+  user_id?: string | null
+  user_email?: string | null
+  action: string
+  resource_type?: string | null
+  resource_id?: string | null
+  resource_name?: string | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cache_creation_input_tokens?: number | null
+  cache_read_input_tokens?: number | null
+  extra?: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface ApiAuditLogListResponse {
+  items: ApiAuditLogOut[]
+  next_offset?: number | null
+}
+
+export interface ApiSessionFileAttachRequest {
+  file_id: string
+  mount_path?: string | null
+}
+
+export interface ApiSessionFileOut {
+  id: string
+  session_id: string
+  file_id: string
+  mount_path?: string | null
+  created_at: string
+}

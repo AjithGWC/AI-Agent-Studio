@@ -2,10 +2,620 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Agent Manager",
-        "description": "Demo platform for Claude Managed Agents",
+        "description": "Multi-tenant platform for Claude Managed Agents",
         "version": "0.1.0"
     },
     "paths": {
+        "/auth/signup": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Signup",
+                "operationId": "signup_auth_signup_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignupRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Login",
+                "operationId": "login_auth_login_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Logout",
+                "operationId": "logout_auth_logout_post",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Me",
+                "operationId": "me_auth_me_get",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tenants/me": {
+            "get": {
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Get My Tenant",
+                "operationId": "get_my_tenant_tenants_me_get",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TenantOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tenants/me/anthropic-key": {
+            "patch": {
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Set Tenant Anthropic Key",
+                "operationId": "set_tenant_anthropic_key_tenants_me_anthropic_key_patch",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetTenantKeyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TenantOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/users": {
+            "get": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "List Users",
+                "operationId": "list_users_users_get",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Create User",
+                "operationId": "create_user_users_post",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserCreateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/users/{user_id}": {
+            "patch": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Update User",
+                "operationId": "update_user_users__user_id__patch",
+                "parameters": [
+                    {
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "User Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/audit-logs": {
+            "get": {
+                "tags": [
+                    "audit"
+                ],
+                "summary": "List Audit Logs",
+                "operationId": "list_audit_logs_audit_logs_get",
+                "parameters": [
+                    {
+                        "name": "user_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "User Id"
+                        }
+                    },
+                    {
+                        "name": "action",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Action"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "title": "Limit"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 0,
+                            "title": "Offset"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuditLogListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/audit-logs/summary": {
+            "get": {
+                "tags": [
+                    "audit"
+                ],
+                "summary": "Audit Summary",
+                "operationId": "audit_summary_audit_logs_summary_get",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuditSummaryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/agents": {
             "get": {
                 "tags": [
@@ -51,7 +661,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -63,7 +673,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -98,7 +708,7 @@
                 "operationId": "create_agent_agents_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -110,7 +720,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -185,7 +795,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -197,7 +807,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -241,7 +851,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -253,7 +863,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -309,7 +919,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -321,7 +931,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -400,7 +1010,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -412,7 +1022,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -447,7 +1057,7 @@
                 "operationId": "create_session_sessions_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -459,7 +1069,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -515,7 +1125,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -527,7 +1137,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -599,7 +1209,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -611,7 +1221,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -655,7 +1265,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -667,7 +1277,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -721,7 +1331,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -733,7 +1343,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -804,7 +1414,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -816,7 +1426,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -827,6 +1437,73 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SessionFileListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "Attach Session File",
+                "description": "Mount an already-uploaded file (Files API) into this session's\ncontainer so the agent can read it. Uploading the file itself is a\nseparate step — POST /files — since the same uploaded file can be\nattached to any number of sessions afterwards.",
+                "operationId": "attach_session_file_sessions__session_id__files_post",
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Session Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SessionFileAttachRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionFileOut"
                                 }
                             }
                         }
@@ -873,7 +1550,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -885,7 +1562,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -958,7 +1635,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -970,7 +1647,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1005,7 +1682,7 @@
                 "operationId": "create_environment_environments_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1017,7 +1694,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1090,7 +1767,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1102,7 +1779,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1137,7 +1814,7 @@
                 "operationId": "create_skill_skills_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1149,7 +1826,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1226,7 +1903,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1238,7 +1915,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1282,7 +1959,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1294,7 +1971,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1364,7 +2041,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1376,7 +2053,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1431,7 +2108,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1443,7 +2120,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1507,7 +2184,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1519,7 +2196,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1563,7 +2240,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1575,7 +2252,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1680,7 +2357,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1692,7 +2369,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1727,7 +2404,7 @@
                 "operationId": "upload_file_files_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1739,7 +2416,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1795,7 +2472,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1807,7 +2484,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1851,7 +2528,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1863,7 +2540,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1907,7 +2584,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -1919,7 +2596,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -1990,7 +2667,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -2002,7 +2679,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2037,7 +2714,7 @@
                 "operationId": "create_vault_vaults_post",
                 "parameters": [
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -2049,7 +2726,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2131,7 +2808,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -2143,7 +2820,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2187,7 +2864,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -2199,7 +2876,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2256,8 +2933,8 @@
                         }
                     },
                     {
-                        "name": "page",
-                        "in": "query",
+                        "name": "authorization",
+                        "in": "header",
                         "required": false,
                         "schema": {
                             "anyOf": [
@@ -2268,7 +2945,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "Page"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2301,6 +2978,24 @@
                 ],
                 "summary": "Create Copilot Session",
                 "operationId": "create_copilot_session_copilot_sessions_post",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Successful Response",
@@ -2308,6 +3003,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/CopilotSessionOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
                                 }
                             }
                         }
@@ -2330,6 +3035,22 @@
                         "schema": {
                             "type": "string",
                             "title": "Session Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2371,6 +3092,22 @@
                             "type": "string",
                             "title": "Session Id"
                         }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
                     }
                 ],
                 "requestBody": {
@@ -2405,6 +3142,190 @@
                 }
             }
         },
+        "/copilot/files": {
+            "get": {
+                "tags": [
+                    "copilot"
+                ],
+                "summary": "List Copilot Files",
+                "operationId": "list_copilot_files_copilot_files_get",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 100,
+                            "title": "Limit"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FileListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "copilot"
+                ],
+                "summary": "Upload Copilot File",
+                "operationId": "upload_copilot_file_copilot_files_post",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Body_upload_copilot_file_copilot_files_post"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FileSummary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/copilot/sessions/{session_id}/files": {
+            "post": {
+                "tags": [
+                    "copilot"
+                ],
+                "summary": "Attach Copilot File",
+                "operationId": "attach_copilot_file_copilot_sessions__session_id__files_post",
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Session Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SessionFileAttachRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionFileOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/copilot/sessions/{session_id}/stream": {
             "get": {
                 "tags": [
@@ -2423,7 +3344,7 @@
                         }
                     },
                     {
-                        "name": "X-Anthropic-Api-Key",
+                        "name": "authorization",
                         "in": "header",
                         "required": false,
                         "schema": {
@@ -2435,7 +3356,7 @@
                                     "type": "null"
                                 }
                             ],
-                            "title": "X-Anthropic-Api-Key"
+                            "title": "Authorization"
                         }
                     }
                 ],
@@ -2867,6 +3788,273 @@
                     "version"
                 ],
                 "title": "AgentUpdateRequest"
+            },
+            "AuditLogListResponse": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/AuditLogOut"
+                        },
+                        "type": "array",
+                        "title": "Items"
+                    },
+                    "next_offset": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Next Offset"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "title": "AuditLogListResponse"
+            },
+            "AuditLogOut": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id"
+                    },
+                    "user_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "User Id"
+                    },
+                    "user_email": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "User Email"
+                    },
+                    "action": {
+                        "type": "string",
+                        "title": "Action"
+                    },
+                    "resource_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resource Type"
+                    },
+                    "resource_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resource Id"
+                    },
+                    "resource_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resource Name"
+                    },
+                    "input_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Input Tokens"
+                    },
+                    "output_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Output Tokens"
+                    },
+                    "cache_creation_input_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Creation Input Tokens"
+                    },
+                    "cache_read_input_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Read Input Tokens"
+                    },
+                    "extra": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": true,
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Extra"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "action",
+                    "created_at"
+                ],
+                "title": "AuditLogOut"
+            },
+            "AuditSummaryResponse": {
+                "properties": {
+                    "rows": {
+                        "items": {
+                            "$ref": "#/components/schemas/AuditUserSummary"
+                        },
+                        "type": "array",
+                        "title": "Rows"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "rows"
+                ],
+                "title": "AuditSummaryResponse"
+            },
+            "AuditUserSummary": {
+                "properties": {
+                    "user_id": {
+                        "type": "string",
+                        "title": "User Id"
+                    },
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "input_tokens": {
+                        "type": "integer",
+                        "title": "Input Tokens",
+                        "default": 0
+                    },
+                    "output_tokens": {
+                        "type": "integer",
+                        "title": "Output Tokens",
+                        "default": 0
+                    },
+                    "cache_creation_input_tokens": {
+                        "type": "integer",
+                        "title": "Cache Creation Input Tokens",
+                        "default": 0
+                    },
+                    "cache_read_input_tokens": {
+                        "type": "integer",
+                        "title": "Cache Read Input Tokens",
+                        "default": 0
+                    },
+                    "agents_created": {
+                        "type": "integer",
+                        "title": "Agents Created",
+                        "default": 0
+                    },
+                    "skills_created": {
+                        "type": "integer",
+                        "title": "Skills Created",
+                        "default": 0
+                    },
+                    "sessions_created": {
+                        "type": "integer",
+                        "title": "Sessions Created",
+                        "default": 0
+                    },
+                    "copilot_messages": {
+                        "type": "integer",
+                        "title": "Copilot Messages",
+                        "default": 0
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "user_id",
+                    "email"
+                ],
+                "title": "AuditUserSummary"
+            },
+            "AuthResponse": {
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "title": "Token"
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/UserOut"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "token",
+                    "user"
+                ],
+                "title": "AuthResponse"
+            },
+            "Body_upload_copilot_file_copilot_files_post": {
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "File"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file"
+                ],
+                "title": "Body_upload_copilot_file_copilot_files_post"
             },
             "Body_upload_file_files_post": {
                 "properties": {
@@ -3371,6 +4559,24 @@
                 "type": "object",
                 "title": "HTTPValidationError"
             },
+            "LoginRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "title": "Password"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "title": "LoginRequest"
+            },
             "McpServerRef": {
                 "properties": {
                     "name": {
@@ -3740,6 +4946,30 @@
                 ],
                 "title": "SessionEventOut"
             },
+            "SessionFileAttachRequest": {
+                "properties": {
+                    "file_id": {
+                        "type": "string",
+                        "title": "File Id"
+                    },
+                    "mount_path": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Mount Path"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file_id"
+                ],
+                "title": "SessionFileAttachRequest"
+            },
             "SessionFileListResponse": {
                 "properties": {
                     "files": {
@@ -3902,6 +5132,42 @@
                     "updated_at"
                 ],
                 "title": "SessionSummary"
+            },
+            "SetTenantKeyRequest": {
+                "properties": {
+                    "anthropic_api_key": {
+                        "type": "string",
+                        "title": "Anthropic Api Key"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "anthropic_api_key"
+                ],
+                "title": "SetTenantKeyRequest"
+            },
+            "SignupRequest": {
+                "properties": {
+                    "tenant_name": {
+                        "type": "string",
+                        "title": "Tenant Name"
+                    },
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "title": "Password"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "tenant_name",
+                    "email",
+                    "password"
+                ],
+                "title": "SignupRequest"
             },
             "SkillCreateFile": {
                 "properties": {
@@ -4253,6 +5519,163 @@
                     "created_at"
                 ],
                 "title": "SkillVersionSummary"
+            },
+            "TenantOut": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "anthropic_api_key_configured": {
+                        "type": "boolean",
+                        "title": "Anthropic Api Key Configured"
+                    },
+                    "anthropic_api_key_last4": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Anthropic Api Key Last4"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "anthropic_api_key_configured"
+                ],
+                "title": "TenantOut"
+            },
+            "UserCreateRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "title": "Password"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/UserRole",
+                        "default": "user"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "title": "UserCreateRequest"
+            },
+            "UserListResponse": {
+                "properties": {
+                    "users": {
+                        "items": {
+                            "$ref": "#/components/schemas/UserOut"
+                        },
+                        "type": "array",
+                        "title": "Users"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "users"
+                ],
+                "title": "UserListResponse"
+            },
+            "UserOut": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id"
+                    },
+                    "tenant_id": {
+                        "type": "string",
+                        "title": "Tenant Id"
+                    },
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/UserRole"
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "title": "Is Active"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "last_login_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Last Login At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "tenant_id",
+                    "email",
+                    "role",
+                    "is_active",
+                    "created_at"
+                ],
+                "title": "UserOut"
+            },
+            "UserRole": {
+                "type": "string",
+                "enum": [
+                    "admin",
+                    "user"
+                ],
+                "title": "UserRole"
+            },
+            "UserUpdateRequest": {
+                "properties": {
+                    "role": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/UserRole"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "is_active": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Is Active"
+                    }
+                },
+                "type": "object",
+                "title": "UserUpdateRequest"
             },
             "ValidationError": {
                 "properties": {
