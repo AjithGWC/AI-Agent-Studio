@@ -259,14 +259,27 @@
   background: var(--surface-card);
   border: 1px solid var(--border);
   color: var(--text);
-  transition: all 0.2s var(--ease);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+}
+
+.navbar-theme-toggle svg {
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .navbar-theme-toggle:hover {
   color: var(--accent-light);
   border-color: var(--accent-border);
-  box-shadow: 0 0 10px -2px var(--accent-glow);
-  transform: rotate(15deg);
+  box-shadow: 0 0 12px -2px var(--accent-glow);
+  transform: scale(1.08);
+}
+
+.navbar-theme-toggle:hover svg {
+  transform: rotate(45deg);
+}
+
+.navbar-theme-toggle:active svg {
+  transform: rotate(180deg) scale(0.85);
 }
 
 .navbar-user {
@@ -816,6 +829,7 @@
   text-align: left;
   transition: all 0.25s var(--ease);
   overflow: hidden;
+  animation: cardEnter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .card-glow-bg {
@@ -826,6 +840,7 @@
   height: 140px;
   background: radial-gradient(circle, var(--surface-glow) 0%, transparent 70%);
   pointer-events: none;
+  transition: opacity 0.3s var(--ease);
 }
 
 .agent-card {
@@ -835,7 +850,7 @@
 .agent-card:hover,
 .card:hover {
   border-color: var(--border-glow);
-  transform: translateY(-4px);
+  transform: translateY(-4px) scale(1.008);
   box-shadow: var(--shadow-lift);
 }
 
@@ -1518,6 +1533,35 @@
   filter: drop-shadow(0 3px 6px rgba(100, 116, 139, 0.3)) drop-shadow(0 1px 4px rgba(6, 182, 212, 0.25));
 }
 
+/* Animated Light Pulse Beams */
+@keyframes beamFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -140;
+  }
+}
+
+.builder-flow-beam {
+  stroke-dasharray: 10 90;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  animation: beamFlow 2s linear infinite;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.builder-flow-beam-skill {
+  stroke: #c084fc;
+  filter: drop-shadow(0 0 6px #a855f7);
+}
+
+.builder-flow-beam-connector {
+  stroke: #38bdf8;
+  filter: drop-shadow(0 0 6px #0ea5e9);
+}
+
 /* Nodes on Canvas */
 .builder-node {
   position: absolute;
@@ -1609,8 +1653,8 @@
 
 .builder-core-live {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 20px;
+  right: 25px;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -1663,6 +1707,20 @@
   max-width: 200px;
   box-shadow: var(--shadow);
   transition: all 0.2s var(--ease);
+  animation: nodeSpawn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.builder-core-wave {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  animation: wavePulse 3.6s ease-out infinite;
+  pointer-events: none;
+}
+
+.builder-core-wave.wave-2 {
+  animation-delay: 1.8s;
 }
 
 .builder-node-skill {
@@ -1932,6 +1990,7 @@
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
   transition: all 0.2s var(--ease);
+  animation: floatSlow 5s ease-in-out infinite;
 }
 
 [data-theme='dark'] .builder-copilot-mascot-pod,
@@ -2022,6 +2081,7 @@
   font-size: 12.5px;
   line-height: 1.5;
   max-width: 90%;
+  animation: bubbleSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .builder-chat-bubble.user {
@@ -2046,6 +2106,25 @@
   color: var(--accent-light);
 }
 
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 2px;
+}
+
+.thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-light);
+  display: inline-block;
+  animation: bounceDot 1.2s infinite ease-in-out both;
+}
+
+.thinking-dot:nth-child(1) { animation-delay: -0.32s; }
+.thinking-dot:nth-child(2) { animation-delay: -0.16s; }
+
 .builder-suggestion-chip {
   display: flex;
   align-items: center;
@@ -2054,6 +2133,7 @@
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+  animation: bubbleSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .suggestion-body {
@@ -2909,9 +2989,33 @@
 
 /* ---------- Responsive Layout ---------- */
 
+@media (max-width: 1200px) {
+  .builder-grid {
+    grid-template-columns: 260px 1fr 280px;
+    gap: 16px;
+  }
+}
+
 @media (max-width: 1024px) {
   .builder-grid {
     grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .builder-left-col {
+    height: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .builder-library,
+  .builder-actions-panel {
+    height: 320px;
+  }
+  .builder-canvas-col {
+    height: 500px;
+  }
+  .builder-copilot {
+    height: 480px;
   }
   .connect-page {
     grid-template-columns: 1fr;
@@ -2922,21 +3026,105 @@
 }
 
 @media (max-width: 768px) {
+  .page {
+    padding: 0;
+  }
   .app-main {
-    padding: 24px 16px 60px;
+    padding: 16px 14px 60px;
   }
   .navbar {
-    padding: 0 16px;
+    padding: 0 12px;
+    gap: 8px;
   }
   .navbar-status-chip {
+    display: none;
+  }
+  .navbar-nav {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 50vw;
+  }
+  .navbar-nav::-webkit-scrollbar {
     display: none;
   }
   .navbar-nav-label {
     display: none;
   }
+  .navbar-nav-item {
+    padding: 7px 10px;
+  }
+  .navbar-brand-tagline {
+    display: none;
+  }
+  .navbar-user-label {
+    display: none;
+  }
   .page-header {
     flex-direction: column;
     align-items: flex-start;
+    gap: 12px;
+  }
+  .page-header .btn {
+    width: 100%;
+  }
+  .builder-left-col {
+    grid-template-columns: 1fr;
+  }
+  .builder-bottom-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .builder-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .builder-toolbar-main {
+    width: 100%;
+  }
+  .builder-toolbar .button-row {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 32px;
+  }
+  .filter-search-toolbar {
+    width: 100%;
+  }
+  .search-input-wrap {
+    min-width: 100%;
+  }
+  .stat-row {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+  }
+  .card-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .modal {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .stat-chip-num {
+    font-size: 22px;
+  }
+  .builder-canvas-col {
+    height: 420px;
+  }
+  .builder-header-info {
+    flex-wrap: wrap;
+  }
+  .builder-name-static {
+    font-size: 16px;
   }
 }
 

@@ -723,8 +723,27 @@ function BuilderCanvas({
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
 
+  function avoidBrainCore(x: number, y: number, fallbackSide: 'left' | 'right' = 'left'): { x: number; y: number } {
+    const clampedX = Math.min(96, Math.max(4, x))
+    const clampedY = Math.min(94, Math.max(6, y))
+    const dx = Math.abs(clampedX - 50)
+    const dy = Math.abs(clampedY - 50)
+    const safeXRadius = 16
+    const safeYRadius = 18
+
+    if (dx < safeXRadius && dy < safeYRadius) {
+      const signX = clampedX < 50 ? -1 : clampedX > 50 ? 1 : fallbackSide === 'left' ? -1 : 1
+      return {
+        x: 50 + signX * (safeXRadius + 2),
+        y: clampedY,
+      }
+    }
+    return { x: clampedX, y: clampedY }
+  }
+
   function resolvePosition(key: string, defaultX: number, defaultY: number) {
-    return positions[key] ?? { x: defaultX, y: defaultY }
+    const pos = positions[key] ?? { x: defaultX, y: defaultY }
+    return avoidBrainCore(pos.x, pos.y, defaultX <= 50 ? 'left' : 'right')
   }
 
   const skillPoints = attachedSkills.map((skill, i) => {
@@ -754,12 +773,10 @@ function BuilderCanvas({
         if (!rect) return
         const dx = ((moveEvent.clientX - startX) / rect.width) * 100
         const dy = ((moveEvent.clientY - startY) / rect.height) * 100
+        const safePos = avoidBrainCore(origin.x + dx, origin.y + dy, defaultX <= 50 ? 'left' : 'right')
         setPositions((prev) => ({
           ...prev,
-          [key]: {
-            x: Math.min(96, Math.max(4, origin.x + dx)),
-            y: Math.min(94, Math.max(6, origin.y + dy)),
-          },
+          [key]: safePos,
         }))
       }
 
@@ -791,11 +808,17 @@ function BuilderCanvas({
 
       if (payload.kind === 'skill' && payload.id) {
         onDropSkill(payload.id)
-        if (dropPos) setPositions((prev) => ({ ...prev, [payload.id!]: dropPos }))
+        if (dropPos) {
+          const safePos = avoidBrainCore(dropPos.x, dropPos.y, 'left')
+          setPositions((prev) => ({ ...prev, [payload.id!]: safePos }))
+        }
       }
       if (payload.kind === 'connector' && payload.name) {
         onDropConnector({ name: payload.name, url: payload.url ?? '' })
-        if (dropPos) setPositions((prev) => ({ ...prev, [payload.name!]: dropPos }))
+        if (dropPos) {
+          const safePos = avoidBrainCore(dropPos.x, dropPos.y, 'right')
+          setPositions((prev) => ({ ...prev, [payload.name!]: safePos }))
+        }
       }
     } catch {
       // ignore malformed drag payloads
@@ -853,24 +876,40 @@ function BuilderCanvas({
             </defs>
 
             {skillPoints.map(({ x, y }) => (
-              <path
-                key={`skill-line-${x}-${y}`}
-                className="builder-flow-line builder-flow-line-skill"
-                d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
-                fill="none"
-                stroke="var(--violet)"
-                vectorEffect="non-scaling-stroke"
-              />
+              <g key={`skill-line-${x}-${y}`}>
+                <path
+                  className="builder-flow-line builder-flow-line-skill"
+                  d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                  fill="none"
+                  stroke="var(--violet)"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  className="builder-flow-beam builder-flow-beam-skill"
+                  d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                  fill="none"
+                  stroke="#c084fc"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
             ))}
             {connectorPoints.map(({ x, y }) => (
-              <path
-                key={`conn-line-${x}-${y}`}
-                className="builder-flow-line builder-flow-line-connector"
-                d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
-                fill="none"
-                stroke="var(--teal)"
-                vectorEffect="non-scaling-stroke"
-              />
+              <g key={`conn-line-${x}-${y}`}>
+                <path
+                  className="builder-flow-line builder-flow-line-connector"
+                  d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                  fill="none"
+                  stroke="var(--teal)"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  className="builder-flow-beam builder-flow-beam-connector"
+                  d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                  fill="none"
+                  stroke="#38bdf8"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
             ))}
           </svg>
 
@@ -1110,7 +1149,16 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
           }
           return null
         })}
-        {showThinking && <div className="builder-chat-bubble assistant builder-chat-thinking">Thinking…</div>}
+        {showThinking && (
+          <div className="builder-chat-bubble assistant builder-chat-thinking">
+            <span className="thinking-dots">
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+            </span>
+            <span>Thinking…</span>
+          </div>
+        )}
       </div>
 
       {error && <p className="field-error">{error}</p>}
