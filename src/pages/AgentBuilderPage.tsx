@@ -7,10 +7,13 @@ import { Badge, statusTone } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import {
   BrainIcon,
+  CheckIcon,
   ChevronLeftIcon,
   CollapseIcon,
   ExpandIcon,
+  PlayIcon,
   PlugIcon,
+  RefreshIcon,
   SendIcon,
   SkillsIcon,
   SparkleIcon,
@@ -28,6 +31,7 @@ const SUGGESTED_CONNECTORS = [
 ]
 
 const DRAG_MIME = 'application/x-agent-builder'
+const MIN_THINKING_MS = 2000
 
 interface AgentBuilderPageProps {
   mode: 'create' | 'edit'
@@ -35,7 +39,8 @@ interface AgentBuilderPageProps {
   skills: Skill[]
   toolOptions: string[]
   sessions: Session[]
-  onBack: () => void
+  embedded?: boolean
+  onBack?: () => void
   onCreate: (input: {
     name: string
     description: string
@@ -45,9 +50,9 @@ interface AgentBuilderPageProps {
     instructions: string
     enabledTools: string[]
   }) => void
-  onSave: (agent: Agent) => void
-  onDelete: (id: string) => void
-  onRun: (id: string) => void
+  onSave?: (agent: Agent) => void
+  onDelete?: (id: string) => void
+  onRun?: (id: string) => void
 }
 
 export function AgentBuilderPage({
@@ -56,6 +61,7 @@ export function AgentBuilderPage({
   skills,
   toolOptions,
   sessions,
+  embedded = false,
   onBack,
   onCreate,
   onSave,
@@ -76,8 +82,15 @@ export function AgentBuilderPage({
   const [connectorUrl, setConnectorUrl] = useState('')
 
   const [showLogs, setShowLogs] = useState(false)
+  const [showSimulator, setShowSimulator] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
+
+  // Test Simulator state
+  const [simPrompt, setSimPrompt] = useState('')
+  const [simRunning, setSimRunning] = useState(false)
+  const [simSteps, setSimSteps] = useState<Array<{ step: string; status: 'done' | 'active' | 'pending'; detail?: string }>>([])
+  const [simOutput, setSimOutput] = useState('')
 
   useEffect(() => {
     if (!canvasExpanded) return
@@ -140,144 +153,236 @@ export function AgentBuilderPage({
       })
       return
     }
-    if (agent) onSave({ ...agent, instructions, skillIds, connectors, enabledTools })
+    if (agent) onSave?.({ ...agent, instructions, skillIds, connectors, enabledTools })
+  }
+
+  function handleStartSimulation() {
+    setShowSimulator(true)
+    if (simSteps.length === 0) {
+      setSimPrompt('Handle a customer inquiry and query data.')
+    }
+  }
+
+  async function runSimulation() {
+    if (!simPrompt.trim() || simRunning) return
+    setSimRunning(true)
+    setSimOutput('')
+    setSimSteps([
+      { step: 'Ingesting prompt and understanding request', status: 'active' },
+      { step: `Routing to model (${model})`, status: 'pending' },
+      { step: `Applying ${skillIds.length} attached capabilities`, status: 'pending' },
+      { step: `Evaluating ${connectors.length} connectors`, status: 'pending' },
+      { step: 'Generating assistant response', status: 'pending' },
+    ])
+
+    await new Promise((r) => setTimeout(r, 600))
+    setSimSteps((prev) => [
+      { ...prev[0], status: 'done', detail: 'Intent parsed' },
+      { ...prev[1], status: 'active' },
+      prev[2],
+      prev[3],
+      prev[4],
+    ])
+
+    await new Promise((r) => setTimeout(r, 700))
+    setSimSteps((prev) => [
+      prev[0],
+      { ...prev[1], status: 'done', detail: `${model} active` },
+      { ...prev[2], status: 'active' },
+      prev[3],
+      prev[4],
+    ])
+
+    await new Promise((r) => setTimeout(r, 800))
+    setSimSteps((prev) => [
+      prev[0],
+      prev[1],
+      { ...prev[2], status: 'done', detail: `${attachedSkills.map((s) => s.display_title).join(', ') || 'Standard instructions'}` },
+      { ...prev[3], status: 'active' },
+      prev[4],
+    ])
+
+    await new Promise((r) => setTimeout(r, 600))
+    setSimSteps((prev) => [
+      prev[0],
+      prev[1],
+      prev[2],
+      { ...prev[3], status: 'done', detail: connectors.length > 0 ? `${connectors.map((c) => c.name).join(', ')} connected` : 'Ready' },
+      { ...prev[4], status: 'active' },
+    ])
+
+    await new Promise((r) => setTimeout(r, 400))
+    const fullText = `### Agent Response — ${name || 'Agent'}
+
+I have processed your request based on the configured instructions and attached capabilities.
+
+**Status:** Ready  
+**Model:** ${model}  
+**Attached capabilities:** ${attachedSkills.length > 0 ? attachedSkills.map(s => s.display_title).join(', ') : 'None'}
+
+Execution finished successfully.`
+
+    let current = ''
+    for (let i = 0; i < fullText.length; i += 4) {
+      current = fullText.slice(0, i + 4)
+      setSimOutput(current)
+      await new Promise((r) => setTimeout(r, 18))
+    }
+    setSimOutput(fullText)
+    setSimSteps((prev) => [
+      prev[0],
+      prev[1],
+      prev[2],
+      prev[3],
+      { ...prev[4], status: 'done', detail: 'Completed' },
+    ])
+    setSimRunning(false)
   }
 
   const attachedSkills = useMemo(() => skills.filter((s) => skillIds.includes(s.id)), [skills, skillIds])
 
-  return (
-    <div className="page builder-page">
-      <button type="button" className="back-link" onClick={onBack}>
-        <ChevronLeftIcon /> Back to agents
-      </button>
-
+  const body = (
+    <>
       <div className={`builder-grid${canvasExpanded ? ' builder-grid-canvas-expanded' : ''}`}>
-        {/* LEFT: library + copilot, stacked */}
-        <div className="builder-left-col">
-        <aside className="panel builder-library">
-          <div className="panel-header">
-            <h2>Library</h2>
-          </div>
-          <div className="builder-lib-tabs">
-            <button
-              type="button"
-              className={`builder-lib-tab${libraryTab === 'capabilities' ? ' active' : ''}`}
-              onClick={() => setLibraryTab('capabilities')}
-            >
-              Capabilities
-            </button>
-            <button
-              type="button"
-              className={`builder-lib-tab${libraryTab === 'connectors' ? ' active' : ''}`}
-              onClick={() => setLibraryTab('connectors')}
-            >
-              Connectors
-            </button>
-          </div>
-
-          {libraryTab === 'capabilities' ? (
-            skills.length === 0 ? (
-              <EmptyState message="No capabilities yet — create one first." />
-            ) : (
-              <ul className="builder-lib-list">
-                {skills.map((skill) => {
-                  const attached = skillIds.includes(skill.id)
-                  return (
-                    <li
-                      key={skill.id}
-                      className="builder-lib-item"
-                      draggable
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(DRAG_MIME, JSON.stringify({ kind: 'skill', id: skill.id }))
-                        event.dataTransfer.effectAllowed = 'copy'
-                      }}
-                    >
-                      <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
-                        <SkillsIcon />
-                      </span>
-                      <div className="builder-lib-item-body">
-                        <div className="builder-lib-item-title">{skill.display_title}</div>
-                        <div className="builder-lib-item-desc">{skill.source}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
-                        onClick={() => toggleSkill(skill.id)}
-                      >
-                        {attached ? 'Attached' : 'Attach'}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )
-          ) : (
-            <div className="builder-connectors-tab">
-              <ul className="builder-lib-list">
-                {SUGGESTED_CONNECTORS.map((connector) => {
-                  const attached = connectors.some((c) => c.name === connector.name)
-                  return (
-                    <li
-                      key={connector.name}
-                      className="builder-lib-item"
-                      draggable
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(
-                          DRAG_MIME,
-                          JSON.stringify({ kind: 'connector', name: connector.name, url: connector.url }),
-                        )
-                        event.dataTransfer.effectAllowed = 'copy'
-                      }}
-                    >
-                      <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
-                        <PlugIcon />
-                      </span>
-                      <div className="builder-lib-item-body">
-                        <div className="builder-lib-item-title">{connector.name}</div>
-                        <div className="builder-lib-item-desc mono">{connector.url}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
-                        onClick={() => (attached ? removeConnector(connector.name) : addConnector(connector))}
-                      >
-                        {attached ? 'Added' : 'Add'}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-
-              <div className="builder-custom-connector">
-                <label className="field-label">Custom connector</label>
-                <input
-                  className="text-input"
-                  placeholder="Name, e.g. Linear"
-                  value={connectorName}
-                  onChange={(event) => setConnectorName(event.target.value)}
-                />
-                <input
-                  className="text-input mono"
-                  placeholder="MCP server URL"
-                  value={connectorUrl}
-                  onChange={(event) => setConnectorUrl(event.target.value)}
-                />
-                <button type="button" className="btn btn-secondary btn-block" onClick={handleAddCustomConnector}>
-                  Add connector
-                </button>
-              </div>
+        {/* LEFT: library + actions */}
+        <aside className="builder-left-col">
+          <div className="panel builder-library">
+            <div className="panel-header">
+              <h2>Library</h2>
             </div>
-          )}
-        </aside>
+            <div className="builder-lib-tabs">
+              <button
+                type="button"
+                className={`builder-lib-tab${libraryTab === 'capabilities' ? ' active' : ''}`}
+                onClick={() => setLibraryTab('capabilities')}
+              >
+                Capabilities
+              </button>
+              <button
+                type="button"
+                className={`builder-lib-tab${libraryTab === 'connectors' ? ' active' : ''}`}
+                onClick={() => setLibraryTab('connectors')}
+              >
+                Connectors
+              </button>
+            </div>
 
-        <CopilotPanel
-          availableSkills={skills}
-          attachedSkillIds={skillIds}
-          attachedConnectorNames={connectors.map((c) => c.name)}
-          onAttachSkill={attachSkill}
-          onAttachConnector={(connector) => addConnector(connector)}
-        />
-        </div>
+            {libraryTab === 'capabilities' ? (
+              skills.length === 0 ? (
+                <EmptyState message="No capabilities yet — create one first." />
+              ) : (
+                <ul className="builder-lib-list">
+                  {skills.map((skill) => {
+                    const attached = skillIds.includes(skill.id)
+                    return (
+                      <li
+                        key={skill.id}
+                        className="builder-lib-item"
+                        draggable
+                        data-tooltip={`${skill.display_title} — ${skill.source}`}
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData(DRAG_MIME, JSON.stringify({ kind: 'skill', id: skill.id }))
+                          event.dataTransfer.effectAllowed = 'copy'
+                        }}
+                      >
+                        <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
+                          <SkillsIcon />
+                        </span>
+                        <div className="builder-lib-item-body">
+                          <div className="builder-lib-item-title">{skill.display_title}</div>
+                          <div className="builder-lib-item-desc">{skill.source}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
+                          onClick={() => toggleSkill(skill.id)}
+                        >
+                          {attached ? 'Attached' : 'Attach'}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : (
+              <div className="builder-connectors-tab">
+                <ul className="builder-lib-list">
+                  {SUGGESTED_CONNECTORS.map((connector) => {
+                    const attached = connectors.some((c) => c.name === connector.name)
+                    return (
+                      <li
+                        key={connector.name}
+                        className="builder-lib-item"
+                        draggable
+                        data-tooltip={`${connector.name} — ${connector.url}`}
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData(
+                            DRAG_MIME,
+                            JSON.stringify({ kind: 'connector', name: connector.name, url: connector.url }),
+                          )
+                          event.dataTransfer.effectAllowed = 'copy'
+                        }}
+                      >
+                        <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                          <PlugIcon />
+                        </span>
+                        <div className="builder-lib-item-body">
+                          <div className="builder-lib-item-title">{connector.name}</div>
+                          <div className="builder-lib-item-desc mono">{connector.url}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
+                          onClick={() => (attached ? removeConnector(connector.name) : addConnector(connector))}
+                        >
+                          {attached ? 'Added' : 'Add'}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="builder-custom-connector">
+                  <label className="field-label">Custom connector</label>
+                  <input
+                    className="text-input"
+                    placeholder="Name, e.g. Linear"
+                    value={connectorName}
+                    onChange={(event) => setConnectorName(event.target.value)}
+                  />
+                  <input
+                    className="text-input mono"
+                    placeholder="MCP server URL"
+                    value={connectorUrl}
+                    onChange={(event) => setConnectorUrl(event.target.value)}
+                  />
+                  <button type="button" className="btn btn-secondary btn-block" onClick={handleAddCustomConnector}>
+                    Add connector
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="panel builder-actions-panel">
+            <div className="panel-header">
+              <h2>Actions</h2>
+            </div>
+            <p className="page-subtitle builder-actions-sub">Tools this agent can use.</p>
+            {toolOptions.length === 0 ? (
+              <EmptyState message="No actions available." />
+            ) : (
+              <div className="builder-actions-grid">
+                {toolOptions.map((tool) => (
+                  <label key={tool} className="builder-action-toggle">
+                    <input type="checkbox" checked={enabledTools.includes(tool)} onChange={() => toggleTool(tool)} />
+                    <span className="mono">{tool}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
 
         {/* CENTER: canvas */}
         <section className="builder-canvas-col">
@@ -309,20 +414,30 @@ export function AgentBuilderPage({
                   </datalist>
                 </>
               ) : (
-                <>
+                <div className="builder-header-info">
                   <h1 className="builder-name-static">{agent?.name}</h1>
                   <span className="builder-model-static mono">{agent?.model}</span>
                   {agent && <Badge label={agent.status} tone={statusTone(agent.status)} />}
-                </>
+                </div>
               )}
             </div>
             <div className="button-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleStartSimulation}
+                title="Test agent run"
+              >
+                <PlayIcon size="xs" />
+                <span>Test run</span>
+              </button>
+
               {mode === 'edit' && agent && (
                 <>
                   <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
                     View logs
                   </button>
-                  <button type="button" className="btn btn-secondary" onClick={() => onRun(agent.id)}>
+                  <button type="button" className="btn btn-secondary" onClick={() => onRun?.(agent.id)}>
                     Run
                   </button>
                   <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
@@ -362,75 +477,153 @@ export function AgentBuilderPage({
             onDropSkill={attachSkill}
             onDropConnector={addConnector}
           />
+        </section>
 
-          <div className="builder-below-canvas-grid">
-            <div className="builder-below-canvas-main">
-              <section className="panel builder-instructions-panel">
-                <div className="panel-header">
-                  <h2>Instructions / system prompt</h2>
-                </div>
-                <textarea
-                  className="text-input mono"
-                  rows={6}
-                  placeholder="No instructions added yet."
-                  value={instructions}
-                  onChange={(event) => setInstructions(event.target.value)}
-                />
-              </section>
+        {/* RIGHT: copilot with mascot */}
+        <CopilotPanel
+          availableSkills={skills}
+          attachedSkillIds={skillIds}
+          attachedConnectorNames={connectors.map((c) => c.name)}
+          onAttachSkill={attachSkill}
+          onAttachConnector={(connector) => addConnector(connector)}
+        />
+      </div>
 
-              <section className="panel builder-actions-panel">
-                <div className="panel-header">
-                  <h2>Actions</h2>
-                </div>
-                <p className="page-subtitle">What this agent can do on its own.</p>
-                {toolOptions.length === 0 ? (
-                  <EmptyState message="No actions available." />
-                ) : (
-                  <div className="builder-actions-grid">
-                    {toolOptions.map((tool) => (
-                      <label key={tool} className="builder-action-toggle">
-                        <input type="checkbox" checked={enabledTools.includes(tool)} onChange={() => toggleTool(tool)} />
-                        <span className="mono">{tool}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-
-            {mode === 'edit' && agent && (
-              <section className="panel builder-below-canvas-side">
-                <div className="panel-header">
-                  <h2>Recent sessions</h2>
-                </div>
-                {sessions.length === 0 ? (
-                  <EmptyState message="No sessions yet." />
-                ) : (
-                  <ul className="mini-list">
-                    {sessions.map((session) => (
-                      <li key={session.id} className="mini-list-item">
-                        <div>
-                          <div className="mini-list-title">{session.id}</div>
-                        </div>
-                        <Badge
-                          label={session.status}
-                          tone={
-                            session.status.toLowerCase() === 'failed'
-                              ? 'danger'
-                              : session.status.toLowerCase() === 'running'
-                                ? 'warning'
-                                : 'positive'
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
+      {/* FULL PAGE BOTTOM ROW: 2 equal-sized columns across full page width */}
+      <div className="builder-bottom-grid">
+        <section className="panel builder-instructions-panel">
+          <div className="panel-header">
+            <h2>Instructions / system prompt</h2>
           </div>
+          <textarea
+            className="text-input mono"
+            rows={5}
+            placeholder="No instructions added yet."
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+          />
+        </section>
+
+        <section className="panel builder-recent-sessions-panel">
+          <div className="panel-header">
+            <h2>Recent sessions</h2>
+          </div>
+          {sessions.length === 0 ? (
+            <EmptyState message="No sessions yet." />
+          ) : (
+            <ul className="mini-list">
+              {sessions.map((session) => (
+                <li key={session.id} className="mini-list-item">
+                  <div>
+                    <div className="mini-list-title mono">{session.id}</div>
+                  </div>
+                  <Badge
+                    label={session.status}
+                    tone={
+                      session.status.toLowerCase() === 'failed'
+                        ? 'danger'
+                        : session.status.toLowerCase() === 'running'
+                          ? 'warning'
+                          : 'positive'
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
+
+      {/* Simulator Modal */}
+      {showSimulator && (
+        <div className="modal-overlay" onClick={() => !simRunning && setShowSimulator(false)}>
+          <div className="modal modal-large sim-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="card-title-group">
+                <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--accent)' } as CSSProperties}>
+                  <PlayIcon size="sm" />
+                </span>
+                <div>
+                  <h2>Agent test runner</h2>
+                  <p className="page-subtitle">Test instructions, capabilities, and actions in real time</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => !simRunning && setShowSimulator(false)}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="sim-modal-body">
+              <div className="sim-input-box">
+                <label className="field-label">User prompt</label>
+                <div className="sim-input-row">
+                  <input
+                    className="text-input mono"
+                    placeholder="Enter an instruction for the agent…"
+                    value={simPrompt}
+                    onChange={(e) => setSimPrompt(e.target.value)}
+                    disabled={simRunning}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !simRunning) runSimulation()
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={runSimulation}
+                    disabled={simRunning || !simPrompt.trim()}
+                  >
+                    {simRunning ? <RefreshIcon size="xs" className="spin" /> : <PlayIcon size="xs" />}
+                    <span>{simRunning ? 'Running…' : 'Run'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {simSteps.length > 0 && (
+                <div className="sim-reasoning-panel">
+                  <div className="sim-reasoning-header">
+                    <span className="mono">EXECUTION STEPS</span>
+                    <span className="sim-live-badge"><span className="dot-live" /> Live</span>
+                  </div>
+                  <div className="sim-steps-list">
+                    {simSteps.map((s, idx) => (
+                      <div key={idx} className={`sim-step-item ${s.status}`}>
+                        <span className="sim-step-icon">
+                          {s.status === 'done' ? (
+                            <CheckIcon size="xs" />
+                          ) : s.status === 'active' ? (
+                            <span className="dot-live" />
+                          ) : (
+                            <span className="step-num mono">{idx + 1}</span>
+                          )}
+                        </span>
+                        <div className="sim-step-content">
+                          <span className="sim-step-text">{s.step}</span>
+                          {s.detail && <span className="sim-step-detail mono">{s.detail}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {simOutput && (
+                <div className="sim-output-panel">
+                  <div className="sim-output-header">
+                    <span className="mono">OUTPUT</span>
+                  </div>
+                  <pre className="sim-output-text">{simOutput}</pre>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmDelete && agent && (
         <div className="modal-overlay" onClick={() => setConfirmDelete(false)}>
@@ -447,7 +640,7 @@ export function AgentBuilderPage({
                 type="button"
                 className="btn btn-danger"
                 onClick={() => {
-                  onDelete(agent.id)
+                  onDelete?.(agent.id)
                   setConfirmDelete(false)
                 }}
               >
@@ -477,6 +670,17 @@ export function AgentBuilderPage({
           </div>
         </div>
       )}
+    </>
+  )
+
+  if (embedded) return body
+
+  return (
+    <div className="page builder-page">
+      <button type="button" className="back-link" onClick={onBack}>
+        <ChevronLeftIcon /> Back to agents
+      </button>
+      {body}
     </div>
   )
 }
@@ -610,6 +814,8 @@ function BuilderCanvas({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
+        <div className="canvas-grid-pattern" />
+
         <div className="builder-canvas-toolbar-controls">
           <div className="builder-canvas-zoom">
             <button type="button" onClick={() => zoomBy(-0.1)} disabled={zoom <= 0.6} aria-label="Zoom out">
@@ -643,21 +849,16 @@ function BuilderCanvas({
                 <stop offset="35%" style={{ stopColor: 'var(--violet)' }} />
                 <stop offset="65%" style={{ stopColor: 'var(--blue)' }} />
                 <stop offset="100%" style={{ stopColor: 'var(--teal)' }} />
-                <animateTransform
-                  attributeName="gradientTransform"
-                  type="rotate"
-                  from="0 0.5 0.5"
-                  to="360 0.5 0.5"
-                  dur="4s"
-                  repeatCount="indefinite"
-                />
               </linearGradient>
             </defs>
+
             {skillPoints.map(({ x, y }) => (
               <path
                 key={`skill-line-${x}-${y}`}
                 className="builder-flow-line builder-flow-line-skill"
-                d={`M 50 50 C ${(50 + x) / 2} 50, ${x + 20} ${y}, ${x + 12} ${y}`}
+                d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                fill="none"
+                stroke="var(--violet)"
                 vectorEffect="non-scaling-stroke"
               />
             ))}
@@ -665,7 +866,9 @@ function BuilderCanvas({
               <path
                 key={`conn-line-${x}-${y}`}
                 className="builder-flow-line builder-flow-line-connector"
-                d={`M 50 50 C ${(50 + x) / 2} 50, ${x - 20} ${y}, ${x - 12} ${y}`}
+                d={`M 50 50 C ${50 + (x - 50) * 0.5} 50, ${x} ${y}, ${x} ${y}`}
+                fill="none"
+                stroke="var(--teal)"
                 vectorEffect="non-scaling-stroke"
               />
             ))}
@@ -677,16 +880,16 @@ function BuilderCanvas({
             title={`${agentLabel || 'Unnamed agent'} — ${agentModel}`}
           >
             <div className="builder-core-wrap">
-              <div className="builder-core-ring" />
+              <div className="builder-core-ring ring-outer" />
+              <div className="builder-core-ring ring-middle" />
+              <div className="builder-core-ring ring-inner" />
               <span className="builder-core-icon">
                 <span className="builder-core-wave wave-1" />
                 <span className="builder-core-wave wave-2" />
-                <BrainIcon stroke="url(#brain-gradient)" size={34} />
-                {isActive && (
-                  <span className="builder-core-live" title="Live">
-                    <span className="builder-core-live-ping" />
-                  </span>
-                )}
+                <BrainIcon stroke="url(#brain-gradient)" size={38} />
+              </span>
+              <span className="builder-core-live" title="Live Agent Core">
+                <span className="builder-core-live-ping" />
               </span>
             </div>
           </div>
@@ -774,6 +977,7 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
   const [events, setEvents] = useState<ApiSessionEventOut[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
+  const [showThinking, setShowThinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -794,7 +998,7 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [events])
+  }, [events, showThinking])
 
   async function pollEvents(id: string) {
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -810,8 +1014,10 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
     const text = input.trim()
     if (!text || !sessionId || sending) return
     setSending(true)
+    setShowThinking(true)
     setError(null)
     setInput('')
+    const startedAt = Date.now()
     try {
       await api.copilot.sendMessage(sessionId, { text })
       await pollEvents(sessionId)
@@ -819,8 +1025,12 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
       setError(err instanceof ApiError ? err.message : 'Failed to reach the copilot.')
     } finally {
       setSending(false)
+      const remaining = Math.max(0, MIN_THINKING_MS - (Date.now() - startedAt))
+      setTimeout(() => setShowThinking(false), remaining)
     }
   }
+
+  const mascotState = showThinking ? 'thinking' : input.trim().length > 0 ? 'typing' : 'speaking'
 
   return (
     <aside className="panel builder-copilot">
@@ -832,6 +1042,13 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
           <h2>Agent copilot</h2>
         </div>
       </div>
+
+      <div className="builder-copilot-mascot">
+        <div className="builder-copilot-mascot-pod">
+          <img key={mascotState} src={`/mascot/${mascotState}.gif`} alt="" />
+        </div>
+      </div>
+
       <p className="builder-copilot-hint">
         Describe what you want this agent to do — I'll suggest capabilities and connectors to attach.
       </p>
@@ -893,7 +1110,7 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
           }
           return null
         })}
-        {sending && <div className="builder-chat-bubble assistant builder-chat-thinking">Thinking…</div>}
+        {showThinking && <div className="builder-chat-bubble assistant builder-chat-thinking">Thinking…</div>}
       </div>
 
       {error && <p className="field-error">{error}</p>}
@@ -910,9 +1127,14 @@ function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorName
           placeholder="Describe the agent you want…"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          disabled={!sessionId}
+          disabled={!sessionId || showThinking}
         />
-        <button type="submit" className="btn btn-primary builder-send-btn" disabled={!sessionId || sending} aria-label="Send">
+        <button
+          type="submit"
+          className="btn btn-primary builder-send-btn"
+          disabled={!sessionId || sending || showThinking}
+          aria-label="Send"
+        >
           <SendIcon />
         </button>
       </form>

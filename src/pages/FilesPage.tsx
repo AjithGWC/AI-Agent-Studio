@@ -1,7 +1,11 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useMemo } from 'react'
 import type { FileAsset } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { formatRelativeTime } from '../utils/time'
+import {
+  FilesIcon,
+  SearchIcon,
+} from '../components/icons'
 
 interface FilesPageProps {
   files: FileAsset[]
@@ -12,6 +16,7 @@ interface FilesPageProps {
 export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [viewingFile, setViewingFile] = useState<FileAsset | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -19,6 +24,14 @@ export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
     onUpload({ file })
     event.target.value = ''
   }
+
+  const filteredFiles = useMemo(() => {
+    return files.filter(
+      (f) =>
+        f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        f.type.toLowerCase().includes(searchQuery.toLowerCase()),
+    )
+  }, [files, searchQuery])
 
   return (
     <div className="page">
@@ -33,36 +46,64 @@ export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
         <input ref={inputRef} type="file" hidden onChange={handleFileChange} />
       </div>
 
-      {files.length === 0 ? (
+      <div className="filter-search-toolbar">
+        <div className="search-input-wrap">
+          <SearchIcon size="sm" />
+          <input
+            type="text"
+            placeholder="Search files…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="search-input"
+          />
+        </div>
+      </div>
+
+      {filteredFiles.length === 0 ? (
         <EmptyState message="No files found." actionLabel="Upload" onAction={() => inputRef.current?.click()} />
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Updated</th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {files.map((file) => (
-              <tr key={file.id}>
-                <td>{file.name}</td>
-                <td>{file.type}</td>
-                <td>{formatRelativeTime(file.updated_at)}</td>
-                <td className="table-actions">
-                  <button type="button" className="link-btn" onClick={() => setViewingFile(file)}>
-                    View
-                  </button>
-                  <button type="button" className="link-btn link-btn-danger" onClick={() => onDelete(file.id)}>
-                    Delete
-                  </button>
-                </td>
+        <div className="table-responsive">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Updated</th>
+                <th aria-label="Actions" style={{ textAlign: 'right' }}>
+                  Actions
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filteredFiles.map((file) => (
+                <tr key={file.id}>
+                  <td>
+                    <div className="table-file-name">
+                      <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as any}>
+                        <FilesIcon size="sm" />
+                      </span>
+                      <strong>{file.name}</strong>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="file-type-pill mono">{file.type}</span>
+                  </td>
+                  <td>
+                    <span className="mini-list-time mono">{formatRelativeTime(file.updated_at)}</span>
+                  </td>
+                  <td className="table-actions" style={{ textAlign: 'right' }}>
+                    <button type="button" className="link-btn" onClick={() => setViewingFile(file)}>
+                      View
+                    </button>
+                    <button type="button" className="link-btn link-btn-danger" onClick={() => onDelete(file.id)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {viewingFile && (

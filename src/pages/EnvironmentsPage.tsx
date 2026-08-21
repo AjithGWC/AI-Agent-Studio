@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { Environment } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { EnvironmentModal } from '../components/EnvironmentModal'

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { ApiKeyProvider, useApiKey } from './context/ApiKeyContext'
-import { Sidebar } from './components/Sidebar'
+import { ThemeProvider } from './context/ThemeContext'
+import { Navbar } from './components/Navbar'
 import { ConnectPage } from './pages/ConnectPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { AgentsPage } from './pages/AgentsPage'
@@ -14,14 +15,11 @@ import { api, ApiError } from './api/client'
 import { mapAgent, mapEnvironment, mapFile, mapSession, mapSkill, mapVault } from './api/mappers'
 import type { Agent, AgentConnector, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
 
-const SIDEBAR_COLLAPSED_KEY = 'agent-studio.sidebar-collapsed'
-
 function Workspace() {
   const { disconnect } = useApiKey()
   const [view, setView] = useState<ViewName>('dashboard')
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
   const [builderMode, setBuilderMode] = useState<'create' | 'edit'>('create')
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true')
 
   const [agents, setAgents] = useState<Agent[]>([])
   const [skills, setSkills] = useState<Skill[]>([])
@@ -249,19 +247,7 @@ function Workspace() {
 
   return (
     <div className="app-shell">
-      <Sidebar
-        activeView={view}
-        onNavigate={goTo}
-        onSignOut={disconnect}
-        collapsed={collapsed}
-        onToggleCollapse={() =>
-          setCollapsed((prev) => {
-            const next = !prev
-            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next))
-            return next
-          })
-        }
-      />
+      <Navbar activeView={view} onNavigate={goTo} onSignOut={disconnect} />
 
       <main className="app-main">
         {error && (
@@ -283,7 +269,8 @@ function Workspace() {
                 skills={skills}
                 files={files}
                 vaults={vaults}
-                onCreateAgent={openNewAgentBuilder}
+                toolOptions={toolOptions}
+                onCreateAgent={createAgent}
                 onOpenAgent={openAgent}
                 onViewAllAgents={() => setView('agents')}
               />
@@ -335,9 +322,11 @@ function Gate() {
 
 function App() {
   return (
-    <ApiKeyProvider>
-      <Gate />
-    </ApiKeyProvider>
+    <ThemeProvider>
+      <ApiKeyProvider>
+        <Gate />
+      </ApiKeyProvider>
+    </ThemeProvider>
   )
 }
 

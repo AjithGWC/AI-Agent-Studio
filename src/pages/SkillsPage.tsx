@@ -1,9 +1,11 @@
-import { useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useState, useMemo, type CSSProperties } from 'react'
 import type { Skill } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { CreateSkillModal } from '../components/CreateSkillModal'
-import { SkillsIcon } from '../components/icons'
+import {
+  SearchIcon,
+  SkillsIcon,
+} from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
 
 interface SkillsPageProps {
@@ -14,6 +16,14 @@ interface SkillsPageProps {
 
 export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
   const [showCreate, setShowCreate] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const filteredSkills = useMemo(() => {
+    return skills.filter((s) => {
+      const q = searchQuery.toLowerCase()
+      return s.display_title.toLowerCase().includes(q) || s.source.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+    })
+  }, [skills, searchQuery])
 
   return (
     <div className="page">
@@ -30,11 +40,28 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
         </button>
       </div>
 
-      {skills.length === 0 ? (
-        <EmptyState message="No capabilities yet." actionLabel="Create capability" onAction={() => setShowCreate(true)} />
+      <div className="filter-search-toolbar">
+        <div className="search-input-wrap">
+          <SearchIcon size="sm" />
+          <input
+            type="text"
+            placeholder="Search capabilities…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="search-input"
+          />
+        </div>
+      </div>
+
+      {filteredSkills.length === 0 ? (
+        <EmptyState
+          message={searchQuery ? 'No matching capabilities found.' : 'No capabilities yet.'}
+          actionLabel="Create capability"
+          onAction={() => setShowCreate(true)}
+        />
       ) : (
         <div className="card-grid">
-          {skills.map((skill) => (
+          {filteredSkills.map((skill) => (
             <div key={skill.id} className="card">
               <div className="card-top">
                 <div className="card-title-group">

@@ -1,20 +1,35 @@
 import {
+  Activity,
   Bot,
   Brain,
+  Check,
+  ChevronDown,
   ChevronLeft,
-  ChevronsLeft,
+  Copy,
+  Cpu,
+  Eye,
+  EyeOff,
   FileText,
+  Filter,
   Layers,
   LayoutDashboard,
   Lock,
   LogOut,
   Maximize2,
   Minimize2,
+  Moon,
+  Play,
   Plug,
   Plus,
+  RefreshCw,
+  Search,
   Send,
   Sparkles,
   Star,
+  Sun,
+  Terminal,
+  User,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -76,8 +91,12 @@ export function ChevronLeftIcon({ size, ...props }: IconProps) {
   return <ChevronLeft strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
 }
 
-export function ChevronsLeftIcon({ size, ...props }: IconProps) {
-  return <ChevronsLeft strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+export function ChevronDownIcon({ size, ...props }: IconProps) {
+  return <ChevronDown strokeWidth={1.8} size={resolveSize(size, 'xs')} {...props} />
+}
+
+export function UserIcon({ size, ...props }: IconProps) {
+  return <User strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
 }
 
 export function SparkleIcon({ size, ...props }: IconProps) {
@@ -110,4 +129,60 @@ export function ZoomOutIcon({ size, ...props }: IconProps) {
 
 export function BrainIcon({ size, ...props }: IconProps) {
   return <Brain strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function ActivityIcon({ size, ...props }: IconProps) {
+  return <Activity strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function SunIcon({ size, ...props }: IconProps) {
+  return <Sun strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function MoonIcon({ size, ...props }: IconProps) {
+  return <Moon strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function SearchIcon({ size, ...props }: IconProps) {
+  return <Search strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function FilterIcon({ size, ...props }: IconProps) {
+  return <Filter strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function PlayIcon({ size, ...props }: IconProps) {
+  return <Play strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function TerminalIcon({ size, ...props }: IconProps) {
+  return <Terminal strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function ZapIcon({ size, ...props }: IconProps) {
+  return <Zap strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function CpuIcon({ size, ...props }: IconProps) {
+  return <Cpu strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function CopyIcon({ size, ...props }: IconProps) {
+  return <Copy strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function CheckIcon({ size, ...props }: IconProps) {
+  return <Check strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function EyeIcon({ size, ...props }: IconProps) {
+  return <Eye strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function EyeOffIcon({ size, ...props }: IconProps) {
+  return <EyeOff strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function RefreshIcon({ size, ...props }: IconProps) {
+  return <RefreshCw strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
 }

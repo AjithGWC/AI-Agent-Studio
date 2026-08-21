@@ -1,7 +1,11 @@
+import { useState, useMemo } from 'react'
 import type { Agent } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
-import { AgentsIcon } from '../components/icons'
+import {
+  AgentsIcon,
+  SearchIcon,
+} from '../components/icons'
 
 interface AgentsPageProps {
   agents: Agent[]
@@ -10,6 +14,20 @@ interface AgentsPageProps {
 }
 
 export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPageProps) {
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const filteredAgents = useMemo(() => {
+    return agents.filter((agent) => {
+      const q = searchQuery.toLowerCase()
+      const desc = (agent.description ?? '').toLowerCase()
+      return (
+        agent.name.toLowerCase().includes(q) ||
+        desc.includes(q) ||
+        agent.model.toLowerCase().includes(q)
+      )
+    })
+  }, [agents, searchQuery])
+
   return (
     <div className="page">
       <div className="page-header">
@@ -24,11 +42,28 @@ export function AgentsPage({ agents, onOpenAgent, onCreateAgent }: AgentsPagePro
         </button>
       </div>
 
-      {agents.length === 0 ? (
-        <EmptyState message="No agents found for this API key." actionLabel="Create agent" onAction={onCreateAgent} />
+      <div className="filter-search-toolbar">
+        <div className="search-input-wrap">
+          <SearchIcon size="sm" />
+          <input
+            type="text"
+            placeholder="Search agents…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="search-input"
+          />
+        </div>
+      </div>
+
+      {filteredAgents.length === 0 ? (
+        <EmptyState
+          message={searchQuery ? 'No matching agents found.' : 'No agents found for this API key.'}
+          actionLabel="Create agent"
+          onAction={onCreateAgent}
+        />
       ) : (
         <div className="card-grid">
-          {agents.map((agent) => (
+          {filteredAgents.map((agent) => (
             <button key={agent.id} type="button" className="card agent-card" onClick={() => onOpenAgent(agent.id)}>
               <div className="card-top">
                 <div className="card-title-group">

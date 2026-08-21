@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BrainIcon } from './icons'
 
 interface EmptyStateProps {
   message: string
@@ -10,10 +11,12 @@ interface EmptyStateProps {
 export function EmptyState({ message, actionLabel, onAction, icon }: EmptyStateProps) {
   return (
     <div className="empty-state">
-      {icon && <div className="empty-state-icon">{icon}</div>}
-      <p>{message}</p>
+      <div className="empty-state-icon">
+        {icon ?? <BrainIcon size="lg" />}
+      </div>
+      <p className="empty-state-message">{message}</p>
       {actionLabel && onAction && (
-        <button type="button" className="btn btn-secondary" onClick={onAction}>
+        <button type="button" className="btn btn-secondary btn-shimmer" onClick={onAction}>
           {actionLabel}
         </button>
       )}

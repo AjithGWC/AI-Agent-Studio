@@ -1,99 +1,201 @@
-import type { Agent, FileAsset, Skill, Vault } from '../types'
+import { useState, useMemo, type CSSProperties } from 'react'
+import type { Agent, AgentConnector, FileAsset, Skill, Vault } from '../types'
 import { EmptyState } from '../components/EmptyState'
-import { StatCard } from '../components/StatCard'
-import { formatRelativeTime } from '../utils/time'
+import { Badge, statusTone } from '../components/Badge'
+import {
+  ActivityIcon,
+  AgentsIcon,
+  FilesIcon,
+  SearchIcon,
+  SkillsIcon,
+  VaultsIcon,
+} from '../components/icons'
+import { AgentBuilderPage } from './AgentBuilderPage'
 
 interface DashboardPageProps {
   agents: Agent[]
   skills: Skill[]
   files: FileAsset[]
   vaults: Vault[]
-  onCreateAgent: () => void
+  toolOptions: string[]
+  onCreateAgent: (input: {
+    name: string
+    description: string
+    model: string
+    skillIds: string[]
+    connectors: AgentConnector[]
+    instructions: string
+    enabledTools: string[]
+  }) => void
   onOpenAgent: (id: string) => void
   onViewAllAgents: () => void
 }
 
-export function DashboardPage({ agents, skills, files, vaults, onCreateAgent, onOpenAgent, onViewAllAgents }: DashboardPageProps) {
-  const activity = [
-    ...agents.map((a) => ({ id: a.id, type: 'Agent' as const, name: a.name, updated_at: a.updated_at })),
-    ...skills.map((s) => ({ id: s.id, type: 'Capability' as const, name: s.display_title, updated_at: s.updated_at })),
-  ]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 6)
+export function DashboardPage({
+  agents,
+  skills,
+  files,
+  vaults,
+  toolOptions,
+  onCreateAgent,
+  onOpenAgent,
+  onViewAllAgents,
+}: DashboardPageProps) {
+  const [searchQuery, setSearchQuery] = useState('')
 
-  const topAgents = [...agents]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 4)
+  const activeCount = agents.filter((a) => a.status === 'Active').length
+
+  const filteredAgents = useMemo(() => {
+    return agents.filter((agent) => {
+      const q = searchQuery.toLowerCase()
+      const desc = (agent.description ?? '').toLowerCase()
+      return (
+        agent.name.toLowerCase().includes(q) ||
+        desc.includes(q) ||
+        agent.model.toLowerCase().includes(q)
+      )
+    })
+  }, [agents, searchQuery])
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="page-subtitle">A real-time overview of what you've built so far.</p>
+    <div className="page dashboard-page">
+      <div className="dashboard-hero">
+        <div className="eyebrow">
+          <span className="dot-live" /> Live workspace
         </div>
-        <button type="button" className="btn btn-primary" onClick={onCreateAgent}>
-          New agent
-        </button>
-      </div>
+        <h1>Build your next agent</h1>
+        <p className="page-subtitle">
+          Assemble capabilities and connectors onto a core, then bring it to life — right here.
+        </p>
 
-      <div className="stat-grid">
-        <StatCard label="Agents" value={agents.length} />
-        <StatCard label="Capabilities" value={skills.length} />
-        <StatCard label="Files" value={files.length} />
-        <StatCard label="Credentials" value={vaults.length} />
-      </div>
-
-      <div className="panel-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Your agents</h2>
-            {agents.length > 0 && (
-              <button type="button" className="link-btn" onClick={onViewAllAgents}>
-                Manage all
-              </button>
-            )}
+        <div className="stat-row">
+          <div className="stat-chip stat-chip-accent">
+            <div className="stat-chip-top">
+              <span className="stat-chip-num">{agents.length}</span>
+              <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--accent)' } as CSSProperties}>
+                <AgentsIcon />
+              </span>
+            </div>
+            <span className="stat-chip-label">Agents</span>
           </div>
 
-          {topAgents.length === 0 ? (
-            <EmptyState message="No agents yet — create your first one to get started." actionLabel="New agent" onAction={onCreateAgent} />
-          ) : (
-            <ul className="mini-list">
-              {topAgents.map((agent) => (
-                <li key={agent.id} className="mini-list-item clickable" onClick={() => onOpenAgent(agent.id)}>
-                  <div>
-                    <div className="mini-list-title">{agent.name}</div>
-                    <div className="mini-list-subtitle">{agent.model}</div>
-                  </div>
-                  <span className="mini-list-time">{formatRelativeTime(agent.updated_at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Recently updated</h2>
+          <div className="stat-chip stat-chip-positive">
+            <div className="stat-chip-top">
+              <span className="stat-chip-num">{activeCount}</span>
+              <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--positive)' } as CSSProperties}>
+                <ActivityIcon />
+              </span>
+            </div>
+            <span className="stat-chip-label">Active</span>
           </div>
 
-          {activity.length === 0 ? (
-            <EmptyState message="Nothing updated yet." />
-          ) : (
-            <ul className="mini-list">
-              {activity.map((item) => (
-                <li key={`${item.type}-${item.id}`} className="mini-list-item">
-                  <div>
-                    <span className={`badge badge-${item.type === 'Agent' ? 'positive' : 'neutral'}`}>{item.type}</span>
-                    <span className="mini-list-title inline">{item.name}</span>
-                  </div>
-                  <span className="mini-list-time">{formatRelativeTime(item.updated_at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          <div className="stat-chip stat-chip-violet">
+            <div className="stat-chip-top">
+              <span className="stat-chip-num">{skills.length}</span>
+              <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
+                <SkillsIcon />
+              </span>
+            </div>
+            <span className="stat-chip-label">Capabilities</span>
+          </div>
+
+          <div className="stat-chip stat-chip-teal">
+            <div className="stat-chip-top">
+              <span className="stat-chip-num">{files.length}</span>
+              <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                <FilesIcon />
+              </span>
+            </div>
+            <span className="stat-chip-label">Files</span>
+          </div>
+
+          <div className="stat-chip stat-chip-rose">
+            <div className="stat-chip-top">
+              <span className="stat-chip-num">{vaults.length}</span>
+              <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--rose)' } as CSSProperties}>
+                <VaultsIcon />
+              </span>
+            </div>
+            <span className="stat-chip-label">Credential stores</span>
+          </div>
+        </div>
       </div>
+
+      <AgentBuilderPage
+        mode="create"
+        agent={null}
+        skills={skills}
+        toolOptions={toolOptions}
+        sessions={[]}
+        embedded
+        onCreate={onCreateAgent}
+      />
+
+      <div className="section-head">
+        <div>
+          <h2>Your agents</h2>
+          <p className="page-subtitle">Every card is a live core — click through to its own assembly canvas.</p>
+        </div>
+
+        <div className="filter-search-toolbar">
+          <div className="search-input-wrap">
+            <SearchIcon size="sm" />
+            <input
+              type="text"
+              placeholder="Search agents…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="search-input"
+            />
+          </div>
+
+          {agents.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={onViewAllAgents}>
+              View all →
+            </button>
+          )}
+        </div>
+      </div>
+
+      {filteredAgents.length === 0 ? (
+        <EmptyState
+          message={
+            searchQuery
+              ? 'No matching agents found.'
+              : 'No agents yet — build your first one above.'
+          }
+        />
+      ) : (
+        <div className="card-grid">
+          {filteredAgents.map((agent) => (
+            <button
+              key={agent.id}
+              type="button"
+              className="card agent-card"
+              onClick={() => onOpenAgent(agent.id)}
+            >
+              <div className="card-top">
+                <div className="card-title-group">
+                  <span className="icon-chip icon-chip-sm">
+                    <AgentsIcon />
+                  </span>
+                  <h3>{agent.name}</h3>
+                </div>
+                <Badge label={agent.status} tone={statusTone(agent.status)} />
+              </div>
+              <p className="card-description">{agent.description || 'No description yet.'}</p>
+              <div className="card-meta">
+                <span>
+                  <span className="meta-label">Model</span> {agent.model}
+                </span>
+                <span>
+                  <span className="meta-label">Version</span> v{agent.version}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
