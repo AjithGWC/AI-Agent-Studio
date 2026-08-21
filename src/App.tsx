@@ -11,6 +11,9 @@ import { SkillsPage } from './pages/SkillsPage'
 import { FilesPage } from './pages/FilesPage'
 import { EnvironmentsPage } from './pages/EnvironmentsPage'
 import { VaultsPage } from './pages/VaultsPage'
+import { UsersPage } from './pages/UsersPage'
+import { AuditLogPage } from './pages/AuditLogPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { api, ApiError } from './api/client'
 import { mapAgent, mapEnvironment, mapFile, mapSession, mapSkill, mapVault } from './api/mappers'
 import type { Agent, AgentConnector, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
@@ -308,6 +311,12 @@ function Workspace() {
             {view === 'vaults' && (
               <VaultsPage vaults={vaults} onCreate={createVault} onAddSecret={addSecret} />
             )}
+
+            {view === 'users' && <UsersPage />}
+
+            {view === 'audit' && <AuditLogPage />}
+
+            {view === 'settings' && <SettingsPage />}
           </>
         )}
       </main>

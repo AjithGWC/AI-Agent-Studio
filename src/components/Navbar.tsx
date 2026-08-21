@@ -5,14 +5,17 @@ import { useTheme } from '../context/ThemeContext'
 import { useApiKey } from '../context/ApiKeyContext'
 import {
   AgentsIcon,
+  AuditLogIcon,
   DashboardIcon,
   EnvironmentsIcon,
   FilesIcon,
   MoonIcon,
+  SettingsIcon,
   SignOutIcon,
   SkillsIcon,
   SunIcon,
   UserIcon,
+  UsersIcon,
   VaultsIcon,
 } from './icons'
 
@@ -31,6 +34,9 @@ const NAV_ITEMS: NavItem[] = [
   { view: 'files', label: 'Files', description: 'Assets for your agents', icon: FilesIcon, accent: 'teal' },
   { view: 'environments', label: 'Workspaces', description: 'Runtime configuration', icon: EnvironmentsIcon, accent: 'blue' },
   { view: 'vaults', label: 'Credentials', description: 'Credentials and secrets', icon: VaultsIcon, accent: 'rose' },
+  { view: 'users', label: 'Users', description: 'Team access & permissions', icon: UsersIcon, accent: 'blue' },
+  { view: 'audit', label: 'Audit Log', description: 'Activity & security logs', icon: AuditLogIcon, accent: 'violet' },
+  { view: 'settings', label: 'Settings', description: 'Workspace configuration', icon: SettingsIcon, accent: 'teal' },
 ]
 
 interface NavbarProps {

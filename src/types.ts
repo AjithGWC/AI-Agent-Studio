@@ -66,6 +66,49 @@ export interface ActivityItem {
   updated_at: string
 }
 
+export type UserRole = 'Owner' | 'Admin' | 'Developer' | 'Viewer'
+export type UserStatus = 'Active' | 'Invited' | 'Suspended'
+
+export interface WorkspaceUser {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  status: UserStatus
+  avatarUrl?: string
+  lastActive: string
+  twoFactorEnabled: boolean
+}
+
+export type AuditActionType = 'Agent' | 'Security' | 'Credential' | 'Capability' | 'System'
+export type AuditStatus = 'Success' | 'Warning' | 'Denied' | 'Info'
+
+export interface AuditLogEntry {
+  id: string
+  action: string
+  type: AuditActionType
+  actor: {
+    name: string
+    email: string
+    ip: string
+  }
+  resource: string
+  status: AuditStatus
+  timestamp: string
+  details?: string
+}
+
+export interface WorkspaceSettings {
+  name: string
+  slug: string
+  defaultModel: string
+  timeoutSeconds: number
+  enforce2FA: boolean
+  mcpSandboxing: boolean
+  webhookUrl: string
+  retentionDays: number
+}
+
 export type ViewName =
   | 'dashboard'
   | 'agents'
@@ -74,3 +117,6 @@ export type ViewName =
   | 'files'
   | 'environments'
   | 'vaults'
+  | 'users'
+  | 'audit'
+  | 'settings'

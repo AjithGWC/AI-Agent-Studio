@@ -5,16 +5,21 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  ClipboardList,
   Copy,
   Cpu,
+  Download,
   Eye,
   EyeOff,
   FileText,
   Filter,
+  History,
+  Key,
   Layers,
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Maximize2,
   Minimize2,
   Moon,
@@ -24,11 +29,15 @@ import {
   RefreshCw,
   Search,
   Send,
+  Settings,
+  Shield,
   Sparkles,
   Star,
   Sun,
   Terminal,
+  Trash2,
   User,
+  Users,
   Zap,
   ZoomIn,
   ZoomOut,
@@ -185,4 +194,40 @@ export function EyeOffIcon({ size, ...props }: IconProps) {
 
 export function RefreshIcon({ size, ...props }: IconProps) {
   return <RefreshCw strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function UsersIcon({ size, ...props }: IconProps) {
+  return <Users strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function AuditLogIcon({ size, ...props }: IconProps) {
+  return <ClipboardList strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function HistoryIcon({ size, ...props }: IconProps) {
+  return <History strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function SettingsIcon({ size, ...props }: IconProps) {
+  return <Settings strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function ShieldIcon({ size, ...props }: IconProps) {
+  return <Shield strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function KeyIcon({ size, ...props }: IconProps) {
+  return <Key strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function MailIcon({ size, ...props }: IconProps) {
+  return <Mail strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function DownloadIcon({ size, ...props }: IconProps) {
+  return <Download strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function TrashIcon({ size, ...props }: IconProps) {
+  return <Trash2 strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
 }
