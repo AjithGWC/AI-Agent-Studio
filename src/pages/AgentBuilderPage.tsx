@@ -23,11 +23,19 @@ import {
 
 const MODEL_OPTIONS = ['claude-opus-4-5', 'claude-sonnet-4-5', 'claude-haiku-4-5']
 
-const SUGGESTED_CONNECTORS = [
+const DEFAULT_AVAILABLE_CONNECTORS: AgentConnector[] = [
   { name: 'Slack', url: 'https://mcp.slack.com' },
-  { name: 'Zendesk', url: 'https://mcp.zendesk.com' },
-  { name: 'Gmail', url: 'https://mcp.gmail.com' },
   { name: 'GitHub', url: 'https://mcp.github.com' },
+  { name: 'Gmail', url: 'https://mcp.gmail.com' },
+  { name: 'Zendesk', url: 'https://mcp.zendesk.com' },
+  { name: 'Linear', url: 'https://mcp.linear.app' },
+  { name: 'Notion', url: 'https://mcp.notion.so' },
+  { name: 'Jira', url: 'https://mcp.atlassian.com/jira' },
+  { name: 'PostgreSQL', url: 'postgres://mcp.internal:5432' },
+  { name: 'Stripe', url: 'https://mcp.stripe.com' },
+  { name: 'Discord', url: 'https://mcp.discord.com' },
+  { name: 'Supabase', url: 'https://mcp.supabase.co' },
+  { name: 'Webhook', url: 'https://api.webhook.site/v1' },
 ]
 
 const DRAG_MIME = 'application/x-agent-builder'
@@ -74,6 +82,17 @@ export function AgentBuilderPage({
   const [instructions, setInstructions] = useState(agent?.instructions ?? '')
   const [skillIds, setSkillIds] = useState<string[]>(agent?.skillIds ?? [])
   const [connectors, setConnectors] = useState<AgentConnector[]>(agent?.connectors ?? [])
+  const [availableConnectors, setAvailableConnectors] = useState<AgentConnector[]>(() => {
+    const list = [...DEFAULT_AVAILABLE_CONNECTORS]
+    if (agent?.connectors) {
+      agent.connectors.forEach((c) => {
+        if (!list.some((item) => item.name === c.name)) list.unshift(c)
+      })
+    }
+    return list
+  })
+  const [showCustomConnectorForm, setShowCustomConnectorForm] = useState(false)
+  const [connectorSearch, setConnectorSearch] = useState('')
   const [enabledTools, setEnabledTools] = useState<string[]>(agent?.enabledTools ?? [])
   const [nameError, setNameError] = useState<string | null>(null)
 
@@ -101,6 +120,16 @@ export function AgentBuilderPage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [canvasExpanded])
 
+  useEffect(() => {
+    if (agent?.connectors) {
+      setAvailableConnectors((prev) => {
+        const map = new Map(prev.map((c) => [c.name, c]))
+        agent.connectors.forEach((c) => map.set(c.name, c))
+        return Array.from(map.values())
+      })
+    }
+  }, [agent])
+
   const isDirty =
     mode === 'create' ||
     instructions !== (agent?.instructions ?? '') ||
@@ -123,6 +152,7 @@ export function AgentBuilderPage({
   function addConnector(connector: AgentConnector) {
     if (connectors.some((c) => c.name === connector.name)) return
     setConnectors((prev) => [...prev, connector])
+    setAvailableConnectors((prev) => (prev.some((c) => c.name === connector.name) ? prev : [connector, ...prev]))
   }
 
   function removeConnector(name: string) {
@@ -131,9 +161,11 @@ export function AgentBuilderPage({
 
   function handleAddCustomConnector() {
     if (!connectorName.trim() || !connectorUrl.trim()) return
-    addConnector({ name: connectorName.trim(), url: connectorUrl.trim() })
+    const newConn = { name: connectorName.trim(), url: connectorUrl.trim() }
+    addConnector(newConn)
     setConnectorName('')
     setConnectorUrl('')
+    setShowCustomConnectorForm(false)
   }
 
   function handlePrimaryAction() {
@@ -306,60 +338,94 @@ Execution finished successfully.`
               )
             ) : (
               <div className="builder-connectors-tab">
+                <div className="builder-lib-search-wrap">
+                  <input
+                    type="text"
+                    className="text-input builder-lib-search"
+                    placeholder="Search connectors…"
+                    value={connectorSearch}
+                    onChange={(e) => setConnectorSearch(e.target.value)}
+                  />
+                </div>
+
                 <ul className="builder-lib-list">
-                  {SUGGESTED_CONNECTORS.map((connector) => {
-                    const attached = connectors.some((c) => c.name === connector.name)
-                    return (
-                      <li
-                        key={connector.name}
-                        className="builder-lib-item"
-                        draggable
-                        data-tooltip={`${connector.name} — ${connector.url}`}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData(
-                            DRAG_MIME,
-                            JSON.stringify({ kind: 'connector', name: connector.name, url: connector.url }),
-                          )
-                          event.dataTransfer.effectAllowed = 'copy'
-                        }}
-                      >
-                        <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
-                          <PlugIcon />
-                        </span>
-                        <div className="builder-lib-item-body">
-                          <div className="builder-lib-item-title">{connector.name}</div>
-                          <div className="builder-lib-item-desc mono">{connector.url}</div>
-                        </div>
-                        <button
-                          type="button"
-                          className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
-                          onClick={() => (attached ? removeConnector(connector.name) : addConnector(connector))}
+                  {availableConnectors
+                    .filter((c) =>
+                      c.name.toLowerCase().includes(connectorSearch.toLowerCase()) ||
+                      c.url.toLowerCase().includes(connectorSearch.toLowerCase())
+                    )
+                    .map((connector) => {
+                      const attached = connectors.some((c) => c.name === connector.name)
+                      return (
+                        <li
+                          key={connector.name}
+                          className="builder-lib-item"
+                          draggable
+                          data-tooltip={`${connector.name} — ${connector.url}`}
+                          onDragStart={(event) => {
+                            event.dataTransfer.setData(
+                              DRAG_MIME,
+                              JSON.stringify({ kind: 'connector', name: connector.name, url: connector.url }),
+                            )
+                            event.dataTransfer.effectAllowed = 'copy'
+                          }}
                         >
-                          {attached ? 'Added' : 'Add'}
-                        </button>
-                      </li>
-                    );
-                  })}
+                          <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                            <PlugIcon />
+                          </span>
+                          <div className="builder-lib-item-body">
+                            <div className="builder-lib-item-title">{connector.name}</div>
+                            <div className="builder-lib-item-desc mono">{connector.url}</div>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn ${attached ? 'btn-secondary' : 'btn-primary'} builder-attach-btn`}
+                            onClick={() => (attached ? removeConnector(connector.name) : addConnector(connector))}
+                          >
+                            {attached ? 'Added' : 'Add'}
+                          </button>
+                        </li>
+                      )
+                    })}
                 </ul>
 
-                <div className="builder-custom-connector">
-                  <label className="field-label">Custom connector</label>
-                  <input
-                    className="text-input"
-                    placeholder="Name, e.g. Linear"
-                    value={connectorName}
-                    onChange={(event) => setConnectorName(event.target.value)}
-                  />
-                  <input
-                    className="text-input mono"
-                    placeholder="MCP server URL"
-                    value={connectorUrl}
-                    onChange={(event) => setConnectorUrl(event.target.value)}
-                  />
-                  <button type="button" className="btn btn-secondary btn-block" onClick={handleAddCustomConnector}>
-                    Add connector
+                {!showCustomConnectorForm ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-block builder-custom-toggle-btn"
+                    onClick={() => setShowCustomConnectorForm(true)}
+                  >
+                    ＋ Custom connector
                   </button>
-                </div>
+                ) : (
+                  <div className="builder-custom-connector">
+                    <div className="custom-conn-head">
+                      <label className="field-label">Add Custom Connector</label>
+                      <button
+                        type="button"
+                        className="btn-icon-close"
+                        onClick={() => setShowCustomConnectorForm(false)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <input
+                      className="text-input"
+                      placeholder="Name, e.g. Internal DB"
+                      value={connectorName}
+                      onChange={(event) => setConnectorName(event.target.value)}
+                    />
+                    <input
+                      className="text-input mono"
+                      placeholder="MCP server URL"
+                      value={connectorUrl}
+                      onChange={(event) => setConnectorUrl(event.target.value)}
+                    />
+                    <button type="button" className="btn btn-primary btn-block" onClick={handleAddCustomConnector}>
+                      Save & Attach
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -387,67 +453,72 @@ Execution finished successfully.`
         {/* CENTER: canvas */}
         <section className="builder-canvas-col">
           <div className="panel builder-toolbar">
-            <div className="builder-toolbar-main">
-              {mode === 'create' ? (
-                <>
-                  <input
-                    className="builder-name-input"
-                    placeholder="Name this agent"
-                    value={name}
-                    onChange={(event) => {
-                      setName(event.target.value)
-                      if (nameError) setNameError(null)
-                    }}
-                    autoFocus
-                  />
-                  <input
-                    className="text-input mono builder-model-input"
-                    list="builder-model-options"
-                    placeholder="Model"
-                    value={model}
-                    onChange={(event) => setModel(event.target.value)}
-                  />
-                  <datalist id="builder-model-options">
-                    {MODEL_OPTIONS.map((option) => (
-                      <option key={option} value={option} />
-                    ))}
-                  </datalist>
-                </>
-              ) : (
-                <div className="builder-header-info">
-                  <h1 className="builder-name-static">{agent?.name}</h1>
-                  <span className="builder-model-static mono">{agent?.model}</span>
-                  {agent && <Badge label={agent.status} tone={statusTone(agent.status)} />}
-                </div>
-              )}
+            <div className="builder-toolbar-header-row">
+              <div className="builder-toolbar-main">
+                {mode === 'create' ? (
+                  <div className="builder-name-input-wrap">
+                    <input
+                      className="builder-name-input"
+                      placeholder="Name this agent"
+                      value={name}
+                      onChange={(event) => {
+                        setName(event.target.value)
+                        if (nameError) setNameError(null)
+                      }}
+                      autoFocus
+                    />
+                    <input
+                      className="text-input mono builder-model-input"
+                      list="builder-model-options"
+                      placeholder="Model"
+                      value={model}
+                      onChange={(event) => setModel(event.target.value)}
+                    />
+                    <datalist id="builder-model-options">
+                      {MODEL_OPTIONS.map((option) => (
+                        <option key={option} value={option} />
+                      ))}
+                    </datalist>
+                  </div>
+                ) : (
+                  <div className="builder-header-info">
+                    <h1 className="builder-name-static">{agent?.name}</h1>
+                    <span className="builder-model-static mono">{agent?.model}</span>
+                    {agent && <Badge label={agent.status} tone={statusTone(agent.status)} />}
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="button-row">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={handleStartSimulation}
-                title="Test agent run"
-              >
-                <PlayIcon size="xs" />
-                <span>Test run</span>
-              </button>
 
-              {mode === 'edit' && agent && (
-                <>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
-                    View logs
-                  </button>
-                  <button type="button" className="btn btn-secondary" onClick={() => onRun?.(agent.id)}>
-                    Run
-                  </button>
-                  <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
-                    Delete
-                  </button>
-                </>
-              )}
-              <button type="button" className="btn btn-primary" disabled={!isDirty} onClick={handlePrimaryAction}>
-                {mode === 'create' ? 'Create agent' : 'Save changes'}
-              </button>
+            <div className="builder-toolbar-actions-row">
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleStartSimulation}
+                  title="Test agent run"
+                >
+                  <PlayIcon size="xs" />
+                  <span>Test run</span>
+                </button>
+
+                {mode === 'edit' && agent && (
+                  <>
+                    <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
+                      View logs
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => onRun?.(agent.id)}>
+                      Run
+                    </button>
+                    <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+                      Delete
+                    </button>
+                  </>
+                )}
+                <button type="button" className="btn btn-primary" disabled={!isDirty} onClick={handlePrimaryAction}>
+                  {mode === 'create' ? 'Create agent' : 'Save changes'}
+                </button>
+              </div>
             </div>
           </div>
           {nameError && <p className="field-error">{nameError}</p>}
