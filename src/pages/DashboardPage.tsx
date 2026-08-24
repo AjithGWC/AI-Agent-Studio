@@ -10,6 +10,7 @@ import {
   SkillsIcon,
   VaultsIcon,
 } from '../components/icons'
+import { QuantumWaveVisualizer } from '../components/QuantumWaveVisualizer'
 import { AgentBuilderPage } from './AgentBuilderPage'
 
 interface DashboardPageProps {
@@ -60,8 +61,10 @@ export function DashboardPage({
   return (
     <div className="page dashboard-page">
       <div className="dashboard-hero">
-        <div className="eyebrow">
-          <span className="dot-live" /> Live workspace
+        <div className="dashboard-hero-glow" />
+        <div className="eyebrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span><span className="dot-live" /> LIVE AUTONOMOUS WORKSPACE</span>
+          <QuantumWaveVisualizer size="sm" accent="indigo" bars={5} />
         </div>
         <h1>Build your next agent</h1>
         <p className="page-subtitle">

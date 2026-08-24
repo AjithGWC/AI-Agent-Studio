@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Agent, AgentConnector, AttachedSkill, Session, Skill, SkillVersion } from '../types'
 import { api } from '../api/client'
@@ -109,6 +109,7 @@ export function AgentBuilderPage({
   const [showSimulator, setShowSimulator] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
+  const toggleCanvasExpanded = useCallback(() => setCanvasExpanded((prev) => !prev), [])
   useModalOpenSignal(showLogs || showSimulator || confirmDelete)
 
   // Test Simulator state
@@ -258,29 +259,32 @@ export function AgentBuilderPage({
     setEnabledTools((prev) => (prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName]))
   }
 
-  function attachSkill(skillId: string) {
+  const attachSkill = useCallback((skillId: string) => {
     setAttachedSkillRefs((prev) => (prev.some((s) => s.id === skillId) ? prev : [...prev, { id: skillId, version: null }]))
-  }
+  }, [])
 
-  function toggleSkill(skillId: string) {
+  const toggleSkill = useCallback((skillId: string) => {
     setAttachedSkillRefs((prev) =>
       prev.some((s) => s.id === skillId) ? prev.filter((s) => s.id !== skillId) : [...prev, { id: skillId, version: null }],
     )
-  }
+  }, [])
 
-  function setSkillVersion(skillId: string, version: string | null) {
+  const setSkillVersion = useCallback((skillId: string, version: string | null) => {
     setAttachedSkillRefs((prev) => prev.map((s) => (s.id === skillId ? { ...s, version } : s)))
-  }
+  }, [])
 
-  function addConnector(connector: AgentConnector) {
-    if (connectors.some((c) => c.name === connector.name)) return
-    setConnectors((prev) => [...prev, connector])
+  // Kept deps-free (relies on the setters' updater form rather than reading
+  // `connectors`/`availableConnectors` directly) so these stay referentially
+  // stable across renders — that's what lets the memoized BuilderCanvas below
+  // skip re-rendering while the user is just typing in an unrelated field.
+  const addConnector = useCallback((connector: AgentConnector) => {
+    setConnectors((prev) => (prev.some((c) => c.name === connector.name) ? prev : [...prev, connector]))
     setAvailableConnectors((prev) => (prev.some((c) => c.name === connector.name) ? prev : [connector, ...prev]))
-  }
+  }, [])
 
-  function removeConnector(name: string) {
+  const removeConnector = useCallback((name: string) => {
     setConnectors((prev) => prev.filter((c) => c.name !== name))
-  }
+  }, [])
 
   function handleAddCustomConnector() {
     if (!connectorName.trim() || !connectorUrl.trim()) return
@@ -674,7 +678,7 @@ Execution finished successfully.`
             attachedSkills={attachedSkills}
             connectors={connectors}
             expanded={canvasExpanded}
-            onToggleExpanded={() => setCanvasExpanded((prev) => !prev)}
+            onToggleExpanded={toggleCanvasExpanded}
             onRemoveSkill={toggleSkill}
             onRemoveConnector={removeConnector}
             onDropSkill={attachSkill}
@@ -957,7 +961,11 @@ function laneY(index: number, count: number): number {
   return 10 + index * (80 / (count - 1))
 }
 
-function BuilderCanvas({
+// Memoized because its parent re-renders on every keystroke in unrelated
+// fields (name, description, instructions) — with stable callback props
+// (see the useCallback-wrapped handlers above) this skips re-rendering the
+// SVG/canvas node tree unless the canvas's own props actually changed.
+const BuilderCanvas = memo(function BuilderCanvas({
   agentLabel,
   agentModel,
   isActive,
@@ -1049,19 +1057,38 @@ function BuilderCanvas({
       const startY = event.clientY
       setDraggingKey(key)
 
+      // Raw mousemove can fire far more often than the screen repaints, and
+      // each one previously triggered a full React re-render (recomputing
+      // every SVG path, not just the dragged node) — capping the actual
+      // state commit to once per animation frame keeps dragging smooth
+      // regardless of how fast the mouse reports movement.
+      let rafId: number | null = null
+      let pendingPos: { x: number; y: number } | null = null
+
+      function commitPending() {
+        rafId = null
+        if (pendingPos) {
+          const pos = pendingPos
+          setPositions((prev) => ({ ...prev, [key]: pos }))
+        }
+      }
+
       function handleMove(moveEvent: MouseEvent) {
         const rect = viewportRef.current?.getBoundingClientRect()
         if (!rect) return
         const dx = ((moveEvent.clientX - startX) / rect.width) * 100
         const dy = ((moveEvent.clientY - startY) / rect.height) * 100
-        const safePos = avoidBrainCore(origin.x + dx, origin.y + dy, defaultX <= 50 ? 'left' : 'right')
-        setPositions((prev) => ({
-          ...prev,
-          [key]: safePos,
-        }))
+        pendingPos = avoidBrainCore(origin.x + dx, origin.y + dy, defaultX <= 50 ? 'left' : 'right')
+        if (rafId == null) {
+          rafId = requestAnimationFrame(commitPending)
+        }
       }
 
       function handleUp() {
+        if (rafId != null) {
+          cancelAnimationFrame(rafId)
+          commitPending()
+        }
         setDraggingKey(null)
         window.removeEventListener('mousemove', handleMove)
         window.removeEventListener('mouseup', handleUp)
@@ -1301,5 +1328,5 @@ function BuilderCanvas({
       </div>
     </>
   )
-}
+})
 

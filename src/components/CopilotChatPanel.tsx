@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client'
 import type { ApiSessionEventOut } from '../api/types'
 import { PaperclipIcon, RefreshIcon, SendIcon, SparkleIcon } from './icons'
 import { AttachFileMenu } from './AttachFileMenu'
+import { QuantumWaveVisualizer } from './QuantumWaveVisualizer'
 
 const MIN_THINKING_MS = 2000
 const QUESTION_LIST_ITEM = /^\d+[.)]\s+/
@@ -189,11 +190,12 @@ export function CopilotChatPanel({
   return (
     <aside className="panel builder-copilot">
       <div className="panel-header builder-copilot-header">
-        <div className="card-title-group" style={{ flex: 1 }}>
+        <div className="card-title-group" style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="icon-chip icon-chip-sm">
             <SparkleIcon />
           </span>
           <h2>{title}</h2>
+          {(sending || showThinking) && <QuantumWaveVisualizer size="sm" accent="indigo" bars={4} />}
         </div>
         <button
           type="button"
@@ -306,12 +308,8 @@ export function CopilotChatPanel({
         })}
         {showThinking && (
           <div className="builder-chat-bubble assistant builder-chat-thinking">
-            <span className="thinking-dots">
-              <span className="thinking-dot" />
-              <span className="thinking-dot" />
-              <span className="thinking-dot" />
-            </span>
-            <span>Thinking…</span>
+            <QuantumWaveVisualizer size="sm" accent="indigo" bars={4} />
+            <span>Analyzing intent & drafting…</span>
           </div>
         )}
       </div>

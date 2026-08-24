@@ -3,6 +3,8 @@ import './App.css'
 import { ApiKeyProvider, useApiKey } from './context/ApiKeyContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { ModalVisibilityProvider, useAnyModalOpen } from './context/ModalVisibilityContext'
+import { NeuralSynapseBackground } from './components/NeuralSynapseBackground'
+import { LoadingScreen } from './components/LoadingScreen'
 import { Navbar } from './components/Navbar'
 import { ConnectPage } from './pages/ConnectPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -267,6 +269,14 @@ function Workspace() {
 
   return (
     <div className="app-shell">
+      <NeuralSynapseBackground />
+      <div className="ambient-background-mesh" aria-hidden="true">
+        <div className="ambient-orb ambient-orb-1" />
+        <div className="ambient-orb ambient-orb-2" />
+        <div className="ambient-orb ambient-orb-3" />
+        <div className="ambient-grid-lines" />
+      </div>
+
       {!anyModalOpen && <Navbar activeView={view} onNavigate={goTo} onSignOut={disconnect} />}
 
       <main className="app-main">
@@ -280,7 +290,7 @@ function Workspace() {
         )}
 
         {loading ? (
-          <div className="page-loading">Loading workspace…</div>
+          <LoadingScreen />
         ) : (
           <>
             {view === 'dashboard' && (
