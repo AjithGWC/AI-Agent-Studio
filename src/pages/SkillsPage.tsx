@@ -1,7 +1,7 @@
 import { useState, useMemo, type CSSProperties } from 'react'
 import type { Skill } from '../types'
 import { EmptyState } from '../components/EmptyState'
-import { CreateSkillModal } from '../components/CreateSkillModal'
+import { SkillEditorOverlay } from '../components/SkillEditorOverlay'
 import {
   SearchIcon,
   SkillsIcon,
@@ -10,13 +10,16 @@ import { formatRelativeTime } from '../utils/time'
 
 interface SkillsPageProps {
   skills: Skill[]
-  onCreate: (input: { display_title: string; content: string }) => void
+  onCreate: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
+  onVersionSaved: (skillId: string, version: string) => void
   onDelete: (id: string) => void
 }
 
-export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
-  const [showCreate, setShowCreate] = useState(false)
+export function SkillsPage({ skills, onCreate, onVersionSaved, onDelete }: SkillsPageProps) {
+  // 'new' opens the overlay in create mode; a skill id opens it in edit mode.
+  const [editorTarget, setEditorTarget] = useState<'new' | string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const editingSkill = editorTarget && editorTarget !== 'new' ? skills.find((s) => s.id === editorTarget) ?? null : null
 
   const filteredSkills = useMemo(() => {
     return skills.filter((s) => {
@@ -35,7 +38,7 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
             whenever it's relevant.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
+        <button type="button" className="btn btn-primary" onClick={() => setEditorTarget('new')}>
           Create capability
         </button>
       </div>
@@ -57,12 +60,22 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
         <EmptyState
           message={searchQuery ? 'No matching capabilities found.' : 'No capabilities yet.'}
           actionLabel="Create capability"
-          onAction={() => setShowCreate(true)}
+          onAction={() => setEditorTarget('new')}
         />
       ) : (
         <div className="card-grid">
           {filteredSkills.map((skill) => (
-            <div key={skill.id} className="card">
+            <div
+              key={skill.id}
+              className="card"
+              style={{ cursor: 'pointer' }}
+              onClick={() => setEditorTarget(skill.id)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setEditorTarget(skill.id)
+              }}
+            >
               <div className="card-top">
                 <div className="card-title-group">
                   <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
@@ -76,12 +89,19 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
                   <span className="meta-label">Source</span> {skill.source || 'Unknown'}
                 </span>
                 <span>
-                  <span className="meta-label">ID</span> {skill.id}
+                  <span className="meta-label">Version</span> {skill.latestVersion ?? '—'}
                 </span>
               </div>
               <div className="card-footer">
                 <span className="mini-list-time">Updated {formatRelativeTime(skill.updated_at)}</span>
-                <button type="button" className="link-btn link-btn-danger" onClick={() => onDelete(skill.id)}>
+                <button
+                  type="button"
+                  className="link-btn link-btn-danger"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete(skill.id)
+                  }}
+                >
                   Delete
                 </button>
               </div>
@@ -90,13 +110,13 @@ export function SkillsPage({ skills, onCreate, onDelete }: SkillsPageProps) {
         </div>
       )}
 
-      {showCreate && (
-        <CreateSkillModal
-          onClose={() => setShowCreate(false)}
-          onCreate={(input) => {
-            onCreate(input)
-            setShowCreate(false)
-          }}
+      {editorTarget && (
+        <SkillEditorOverlay
+          mode={editorTarget === 'new' ? 'create' : 'edit'}
+          skill={editingSkill}
+          onClose={() => setEditorTarget(null)}
+          onCreate={onCreate}
+          onVersionSaved={onVersionSaved}
         />
       )}
     </div>

@@ -6,6 +6,12 @@ export interface AgentConnector {
   type?: string
 }
 
+export interface AttachedSkill {
+  id: string
+  // A specific version to pin, or null to always track the capability's latest version.
+  version: string | null
+}
+
 export interface Agent {
   id: string
   name: string
@@ -14,7 +20,7 @@ export interface Agent {
   version: number
   status: AgentStatus
   instructions: string | null
-  skillIds: string[]
+  skills: AttachedSkill[]
   connectors: AgentConnector[]
   enabledTools: string[]
   updated_at: string
@@ -24,7 +30,23 @@ export interface Skill {
   id: string
   display_title: string
   source: string
+  latestVersion: string | null
   updated_at: string
+}
+
+export interface SkillVersion {
+  version: string
+  name: string
+  description: string | null
+  directory: string
+  created_at: string
+}
+
+export interface SkillFile {
+  path: string
+  is_binary: boolean
+  size: number
+  content: string | null
 }
 
 export interface FileAsset {

@@ -95,6 +95,39 @@ export interface ApiSkillSaveResponse {
   version: ApiSkillVersionSummary
 }
 
+export interface ApiSkillVersionListResponse {
+  versions: ApiSkillVersionSummary[]
+  next_page?: string | null
+}
+
+export interface ApiSkillTemplateResponse {
+  files: ApiSkillCreateFile[]
+}
+
+export interface ApiSkillFileNode {
+  path: string
+  is_binary: boolean
+  size: number
+  content?: string | null
+}
+
+export interface ApiSkillFilesResponse {
+  skill_id: string
+  version: string
+  files: ApiSkillFileNode[]
+}
+
+export interface ApiSkillFileEdit {
+  path: string
+  content: string
+}
+
+export interface ApiSkillSaveRequest {
+  base_version: string
+  edits?: ApiSkillFileEdit[]
+  deletes?: string[]
+}
+
 export interface ApiFileSummary {
   id: string
   filename: string

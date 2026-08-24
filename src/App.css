@@ -393,6 +393,127 @@
   color: var(--danger);
 }
 
+/* Mobile Navigation Drawer & Toggle */
+.navbar-mobile-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+
+.navbar-mobile-toggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.navbar-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 999;
+  display: flex;
+  justify-content: flex-start;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.navbar-mobile-drawer {
+  width: min(340px, 85vw);
+  height: 100%;
+  background: var(--surface);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: 10px 0 30px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  animation: slideDrawer 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-y: auto;
+}
+
+@keyframes slideDrawer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.navbar-mobile-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.navbar-mobile-drawer-body {
+  flex: 1;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.navbar-mobile-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+  width: 100%;
+}
+
+.navbar-mobile-item:hover {
+  background: var(--surface-hover);
+}
+
+.navbar-mobile-item.active {
+  background: var(--surface-card);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.navbar-mobile-item-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.navbar-mobile-item-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.navbar-mobile-item-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.navbar-mobile-drawer-footer {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.navbar-mobile-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 /* ---------- Typography & Utility Badges ---------- */
 
 .eyebrow {
@@ -1384,6 +1505,8 @@
 }
 
 .builder-name-input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   font-size: 18px;
   font-weight: 700;
@@ -1398,6 +1521,11 @@
   width: 180px;
   padding: 6px 12px;
   font-size: 12px;
+}
+
+.builder-model-input {
+  flex: 0 0 220px;
+  width: 220px;
 }
 
 .builder-title-group {
@@ -1837,6 +1965,29 @@
   color: var(--teal);
 }
 
+.builder-node-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.builder-node-footer .node-tag {
+  margin-top: 0;
+}
+
+.builder-node-version-select {
+  font-size: 9px;
+  font-family: var(--mono);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: var(--text);
+  max-width: 90px;
+}
+
 .builder-node-remove {
   position: absolute;
   top: -8px;
@@ -2209,6 +2360,91 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.builder-copilot-question-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  max-width: 96%;
+}
+
+.builder-copilot-question-card {
+  padding: 12px 14px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  line-height: 1.5;
+  animation: bubbleSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.builder-copilot-question-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--warning);
+  margin-bottom: 6px;
+}
+
+.builder-copilot-question-intro {
+  color: var(--text-h);
+  margin: 0 0 8px;
+}
+
+.builder-copilot-question-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.builder-copilot-question-line {
+  color: var(--text-h);
+}
+
+.builder-copilot-answer-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.builder-copilot-answer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.builder-copilot-answer-label {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent-light);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.builder-copilot-answer-row .text-input {
+  flex: 1;
+}
+
+.builder-answer-send-btn {
+  align-self: flex-end;
 }
 
 .builder-copilot-input-row {
@@ -3079,6 +3315,36 @@
   }
 }
 
+@media (max-width: 1320px) {
+  .navbar {
+    padding: 0 16px;
+  }
+  .navbar-nav {
+    gap: 2px;
+    padding: 3px;
+  }
+  .navbar-nav-item {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+  .navbar-brand-tagline {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .navbar-mobile-toggle {
+    display: flex;
+  }
+  .navbar-nav {
+    display: none;
+  }
+  .navbar {
+    padding: 0 16px;
+  }
+}
+
 @media (max-width: 768px) {
   .page {
     padding: 0;
@@ -3088,28 +3354,18 @@
   }
   .navbar {
     padding: 0 12px;
-    gap: 8px;
+    height: 60px;
   }
   .navbar-status-chip {
     display: none;
   }
-  .navbar-nav {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    max-width: 50vw;
+  .navbar-brand-name {
+    font-size: 15px;
   }
-  .navbar-nav::-webkit-scrollbar {
-    display: none;
-  }
-  .navbar-nav-label {
-    display: none;
-  }
-  .navbar-nav-item {
-    padding: 7px 10px;
-  }
-  .navbar-brand-tagline {
-    display: none;
+  .navbar-mark {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 4px;
   }
   .navbar-user-label {
     display: none;
@@ -3663,4 +3919,217 @@
   background: linear-gradient(90deg, var(--accent) 0%, var(--violet) 100%);
   border-radius: var(--radius-full);
   transition: width 0.4s var(--ease);
+}
+
+/* ---------- Capability editor overlay ---------- */
+
+.ok {
+  color: var(--positive);
+  font-size: 12.5px;
+}
+
+.skill-editor-backdrop {
+  padding: 24px;
+}
+
+.skill-editor-overlay {
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg, 0 20px 60px rgba(0, 0, 0, 0.4));
+  width: 100%;
+  max-width: 1400px;
+  height: calc(100vh - 48px);
+  max-height: 960px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.skill-editor-overlay-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.skill-editor-overlay-title-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-editor-title-input {
+  width: 100%;
+  font-size: 15px;
+}
+
+.skill-editor-version-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.skill-editor-version-row select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+  color: var(--text-h);
+  font-size: 12px;
+}
+
+.skill-editor-overlay-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow: hidden;
+}
+
+.skill-editor-overlay-body .skill-file-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-editor-overlay-body .builder-copilot {
+  width: 340px;
+  flex-shrink: 0;
+  height: 100%;
+  max-height: none;
+}
+
+.skill-editor-overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.skill-file-editor {
+  display: flex;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.skill-file-tree {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  padding-right: 12px;
+  min-height: 0;
+}
+
+.skill-file-tree-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.skill-file-tree-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.skill-file-tree-list li.active {
+  background: var(--accent-bg);
+}
+
+.skill-file-tree-item {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-file-tree-remove {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.skill-file-tree-remove:hover {
+  opacity: 1;
+}
+
+.skill-file-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.skill-file-add-prefix {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-file-add-form .text-input {
+  width: 100%;
+  font-size: 11.5px;
+  padding: 5px 8px;
+}
+
+.skill-file-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.skill-file-textarea {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1024px) {
+  .skill-editor-overlay-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .skill-editor-overlay-body .builder-copilot {
+    width: 100%;
+    height: 480px;
+  }
+  .skill-file-editor {
+    flex-direction: column;
+    height: auto;
+  }
+  .skill-file-tree {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding-right: 0;
+    padding-bottom: 12px;
+    max-height: 200px;
+  }
+  .skill-file-textarea {
+    min-height: 300px;
+  }
 }

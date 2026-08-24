@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { ApiKeyProvider, useApiKey } from './context/ApiKeyContext'
 import { ThemeProvider } from './context/ThemeContext'
+import { ModalVisibilityProvider, useAnyModalOpen } from './context/ModalVisibilityContext'
 import { Navbar } from './components/Navbar'
 import { ConnectPage } from './pages/ConnectPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -16,10 +17,11 @@ import { AuditLogPage } from './pages/AuditLogPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { api, ApiError } from './api/client'
 import { mapAgent, mapEnvironment, mapFile, mapSession, mapSkill, mapVault } from './api/mappers'
-import type { Agent, AgentConnector, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
+import type { Agent, AgentConnector, AttachedSkill, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
 
 function Workspace() {
   const { disconnect } = useApiKey()
+  const anyModalOpen = useAnyModalOpen()
   const [view, setView] = useState<ViewName>('dashboard')
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
   const [builderMode, setBuilderMode] = useState<'create' | 'edit'>('create')
@@ -111,7 +113,7 @@ function Workspace() {
     name: string
     description: string
     model: string
-    skillIds: string[]
+    skills: AttachedSkill[]
     connectors: AgentConnector[]
     instructions: string
     enabledTools: string[]
@@ -122,7 +124,7 @@ function Workspace() {
         model: input.model,
         description: input.description || null,
         system: input.instructions || null,
-        skills: input.skillIds.map((skillId) => ({ skill_id: skillId })),
+        skills: input.skills.map((s) => ({ skill_id: s.id, version: s.version })),
         mcp_servers: input.connectors.map((c) => ({ name: c.name, url: c.url, type: c.type })),
         enabled_tools: input.enabledTools,
       })
@@ -139,7 +141,7 @@ function Workspace() {
       const result = await api.agents.update(updated.id, {
         version: updated.version,
         system: updated.instructions,
-        skills: updated.skillIds.map((skillId) => ({ skill_id: skillId })),
+        skills: updated.skills.map((s) => ({ skill_id: s.id, version: s.version })),
         mcp_servers: updated.connectors.map((c) => ({ name: c.name, url: c.url, type: c.type })),
         enabled_tools: updated.enabledTools,
       })
@@ -172,19 +174,34 @@ function Workspace() {
     }
   }
 
-  async function createSkill(input: { display_title: string; content: string }) {
+  async function createSkill(input: { display_title: string; content: string }): Promise<Skill | void> {
+    return createSkillBundle({ display_title: input.display_title, files: [{ path: 'SKILL.md', content: input.content }] })
+  }
+
+  async function createSkillBundle(input: {
+    display_title: string | null
+    files: { path: string; content: string }[]
+  }): Promise<Skill | void> {
     try {
-      const result = await api.skills.create({
-        display_title: input.display_title,
-        files: [{ path: 'SKILL.md', content: input.content }],
-      })
-      setSkills((prev) => [
-        { id: result.skill_id, display_title: input.display_title, source: 'Manual entry', updated_at: new Date().toISOString() },
-        ...prev,
-      ])
+      const result = await api.skills.create({ display_title: input.display_title, files: input.files })
+      const skill: Skill = {
+        id: result.skill_id,
+        display_title: input.display_title ?? result.version.name,
+        source: 'Manual entry',
+        latestVersion: result.version.version,
+        updated_at: new Date().toISOString(),
+      }
+      setSkills((prev) => [skill, ...prev])
+      return skill
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create skill.')
     }
+  }
+
+  function recordSkillVersionSaved(skillId: string, version: string) {
+    setSkills((prev) =>
+      prev.map((s) => (s.id === skillId ? { ...s, latestVersion: version, updated_at: new Date().toISOString() } : s)),
+    )
   }
 
   async function deleteSkill(id: string) {
@@ -250,7 +267,7 @@ function Workspace() {
 
   return (
     <div className="app-shell">
-      <Navbar activeView={view} onNavigate={goTo} onSignOut={disconnect} />
+      {!anyModalOpen && <Navbar activeView={view} onNavigate={goTo} onSignOut={disconnect} />}
 
       <main className="app-main">
         {error && (
@@ -293,10 +310,13 @@ function Workspace() {
                 onSave={saveAgent}
                 onDelete={deleteAgent}
                 onRun={runAgent}
+                onCreateSkill={createSkill}
               />
             )}
 
-            {view === 'skills' && <SkillsPage skills={skills} onCreate={createSkill} onDelete={deleteSkill} />}
+            {view === 'skills' && (
+              <SkillsPage skills={skills} onCreate={createSkillBundle} onVersionSaved={recordSkillVersionSaved} onDelete={deleteSkill} />
+            )}
 
             {view === 'files' && (
               <FilesPage
@@ -333,7 +353,9 @@ function App() {
   return (
     <ThemeProvider>
       <ApiKeyProvider>
-        <Gate />
+        <ModalVisibilityProvider>
+          <Gate />
+        </ModalVisibilityProvider>
       </ApiKeyProvider>
     </ThemeProvider>
   )

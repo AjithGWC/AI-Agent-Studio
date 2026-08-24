@@ -21,6 +21,7 @@ import {
   LogOut,
   Mail,
   Maximize2,
+  Menu,
   Minimize2,
   Moon,
   Paperclip,
@@ -39,6 +40,7 @@ import {
   Trash2,
   User,
   Users,
+  X,
   Zap,
   ZoomIn,
   ZoomOut,
@@ -239,5 +241,13 @@ export function PaperclipIcon({ size, ...props }: IconProps) {
 
 export function FileIcon({ size, ...props }: IconProps) {
   return <FileText strokeWidth={1.8} size={resolveSize(size, 'sm')} {...props} />
+}
+
+export function MenuIcon({ size, ...props }: IconProps) {
+  return <Menu strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
+}
+
+export function CloseIcon({ size, ...props }: IconProps) {
+  return <X strokeWidth={1.8} size={resolveSize(size, 'm')} {...props} />
 }
 

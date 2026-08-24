@@ -29,9 +29,15 @@ import type {
   ApiSetTenantKeyRequest,
   ApiSignupRequest,
   ApiSkillCreateRequest,
+  ApiSkillFileNode,
+  ApiSkillFilesResponse,
   ApiSkillListResponse,
+  ApiSkillSaveRequest,
   ApiSkillSaveResponse,
   ApiSkillSummary,
+  ApiSkillTemplateResponse,
+  ApiSkillVersionListResponse,
+  ApiSkillVersionSummary,
   ApiTenantOut,
   ApiUserCreateRequest,
   ApiUserListResponse,
@@ -82,6 +88,30 @@ const store = structuredClone(sampleData) as {
 }
 
 const copilotSessions = new Map<string, ApiSessionEventOut[]>()
+
+// skillId -> version -> files, plus the version history list — the sample
+// data only carries a summary row per skill, so file bundles and version
+// history exist purely in memory for the local demo backend.
+const skillVersionsStore = new Map<string, ApiSkillVersionSummary[]>()
+const skillFilesStore = new Map<string, Map<string, ApiSkillFileNode[]>>()
+
+// The sample data's pre-seeded skills only carry a summary row (id/title/
+// latest_version) with no file bundle behind them — synthesize a version 1
+// with placeholder content the first time one is opened, so the editor has
+// something real to load instead of a 404.
+function seedLocalSkillVersion(skillId: string): void {
+  if (skillVersionsStore.has(skillId)) return
+  const skill = store.skills.find((s) => s.id === skillId)
+  if (!skill) return
+  const version = skill.latest_version ?? '1'
+  const now = skill.updated_at ?? new Date(0).toISOString()
+  const slug = (skill.display_title ?? skillId).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  const path = `${slug || skillId}/SKILL.md`
+  skillVersionsStore.set(skillId, [
+    { version, id: skillId, name: skill.display_title ?? skillId, description: null, directory: slug || skillId, created_at: now },
+  ])
+  skillFilesStore.set(skillId, new Map([[version, [{ path, is_binary: false, size: 0, content: `---\nname: ${slug || skillId}\ndescription: ${skill.display_title ?? skillId}\n---\n\nTODO` }]]]))
+}
 
 function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`
@@ -170,9 +200,74 @@ export const localApi = {
       mount_path: body.mount_path ?? null,
       created_at: new Date().toISOString(),
     }),
+    streamSession: async (
+      _sessionId: string,
+      _messageToSend: string | null,
+      _callbacks: {
+        onEvent: (event: ApiSessionEventOut) => void
+        signal?: AbortSignal
+      },
+    ): Promise<void> => {},
   },
   skills: {
     list: async (): Promise<ApiSkillListResponse> => ({ skills: store.skills }),
+    get: async (skillId: string): Promise<ApiSkillSummary> => {
+      const skill = store.skills.find((s) => s.id === skillId)
+      if (!skill) notFound('Skill', skillId)
+      return skill
+    },
+    template: async (): Promise<ApiSkillTemplateResponse> => ({
+      files: [
+        {
+          path: 'my-new-skill/SKILL.md',
+          content:
+            '---\nname: my-new-skill\ndescription: Describe what this skill does and when it should be used.\n---\n\n# My New Skill\n\nExplain how to use this skill here.\n',
+        },
+      ],
+    }),
+    versions: async (skillId: string): Promise<ApiSkillVersionListResponse> => {
+      seedLocalSkillVersion(skillId)
+      return { versions: skillVersionsStore.get(skillId) ?? [] }
+    },
+    versionFiles: async (skillId: string, version: string): Promise<ApiSkillFilesResponse> => {
+      seedLocalSkillVersion(skillId)
+      const files = skillFilesStore.get(skillId)?.get(version)
+      if (!files) notFound('Skill version', `${skillId}@${version}`)
+      return { skill_id: skillId, version, files }
+    },
+    saveFiles: async (skillId: string, body: ApiSkillSaveRequest): Promise<ApiSkillSaveResponse> => {
+      const skill = store.skills.find((s) => s.id === skillId)
+      if (!skill) notFound('Skill', skillId)
+      const baseFiles = skillFilesStore.get(skillId)?.get(body.base_version) ?? []
+      const deletes = new Set(body.deletes ?? [])
+      const edits = new Map((body.edits ?? []).map((e) => [e.path, e.content]))
+      const basePaths = baseFiles.map((f) => f.path).filter((p) => !deletes.has(p))
+      const addedPaths = Array.from(edits.keys()).filter((p) => !basePaths.includes(p))
+      const paths = [...basePaths, ...addedPaths]
+      const files: ApiSkillFileNode[] = paths.map((path) => {
+        const content = edits.has(path) ? edits.get(path)! : baseFiles.find((f) => f.path === path)?.content ?? ''
+        return { path, is_binary: false, size: content.length, content }
+      })
+
+      const now = new Date().toISOString()
+      const nextVersion = String((skillVersionsStore.get(skillId)?.length ?? 0) + 1)
+      const versionSummary: ApiSkillVersionSummary = {
+        version: nextVersion,
+        id: skillId,
+        name: skill.display_title ?? skillId,
+        description: null,
+        directory: files[0]?.path.split('/')[0] ?? '',
+        created_at: now,
+      }
+      skillVersionsStore.set(skillId, [versionSummary, ...(skillVersionsStore.get(skillId) ?? [])])
+      const versionMap = skillFilesStore.get(skillId) ?? new Map()
+      versionMap.set(nextVersion, files)
+      skillFilesStore.set(skillId, versionMap)
+      skill.latest_version = nextVersion
+      skill.updated_at = now
+
+      return { skill_id: skillId, version: versionSummary }
+    },
     create: async (body: ApiSkillCreateRequest): Promise<ApiSkillSaveResponse> => {
       const now = new Date().toISOString()
       const skillId = id('skill')
@@ -185,20 +280,30 @@ export const localApi = {
         updated_at: now,
       }
       store.skills.unshift(skill)
-      return {
-        skill_id: skillId,
-        version: {
-          version: '1',
-          id: skillId,
-          name: body.display_title ?? skillId,
-          description: null,
-          directory: body.files[0]?.path ?? '',
-          created_at: now,
-        },
+
+      const files: ApiSkillFileNode[] = body.files.map((f) => ({
+        path: f.path,
+        is_binary: false,
+        size: f.content.length,
+        content: f.content,
+      }))
+      const versionSummary: ApiSkillVersionSummary = {
+        version: '1',
+        id: skillId,
+        name: body.display_title ?? skillId,
+        description: null,
+        directory: files[0]?.path.split('/')[0] ?? '',
+        created_at: now,
       }
+      skillVersionsStore.set(skillId, [versionSummary])
+      skillFilesStore.set(skillId, new Map([['1', files]]))
+
+      return { skill_id: skillId, version: versionSummary }
     },
     delete: async (skillId: string): Promise<void> => {
       store.skills = store.skills.filter((s) => s.id !== skillId)
+      skillVersionsStore.delete(skillId)
+      skillFilesStore.delete(skillId)
     },
   },
   files: {
@@ -468,10 +573,50 @@ export const localApi = {
         })
       }
 
+      // Check if drafting an agent or capability
+      if (
+        lower.includes('skill') ||
+        lower.includes('capability') ||
+        lower.includes('policy') ||
+        lower.includes('guideline')
+      ) {
+        events.push({
+          type: 'draft',
+          role: 'assistant',
+          kind: 'draft',
+          name: 'propose_skill',
+          input: {
+            display_title: 'Support Resolution Guide',
+            skill_md_content:
+              '---\nname: support-resolution-guide\ndescription: Instructions and policies for resolving customer tickets\n---\n\n# Support Resolution Guide\n\nWhen assisting customers:\n1. Verify customer account status and recent actions.\n2. Search relevant documentation for known incident resolutions.\n3. Draft a polite, clear response and update ticket status.',
+          },
+          processed_at: now(),
+        })
+      } else {
+        // Emit draft agent package
+        events.push({
+          type: 'draft',
+          role: 'assistant',
+          kind: 'draft',
+          name: 'propose_agent_package',
+          input: {
+            name: 'Customer Support Triager',
+            model: 'claude-opus-4-5',
+            description: 'Triages customer tickets and coordinates resolution across team channels.',
+            system_prompt:
+              'You are an autonomous customer support triage agent. Analyze inbound tickets by urgency and sentiment, route issues to appropriate Slack channels, and search the knowledge base for existing solutions before proposing replies.',
+            enabled_tools: ['read', 'web_search'],
+            mcp_servers: suggestedConnectors.map((c) => ({ name: c.name, url: c.url })),
+            skills: suggestedSkills.map((s) => ({ display_title: s.display_title || s.id })),
+          },
+          processed_at: now(),
+        })
+      }
+
       const summary =
         suggestedSkills.length || suggestedConnectors.length
-          ? `Based on that, I'd suggest attaching ${[...suggestedSkills.map((s) => s.display_title), ...suggestedConnectors.map((c) => c.name)].join(', ')}. Use the Attach buttons above to add them to the canvas.`
-          : "I didn't recognize a specific capability or connector in that — try naming one from the library, or describe the task and I'll do my best to match one."
+          ? `Based on that, I've drafted and auto-filled the instructions, capabilities (${[...suggestedSkills.map((s) => s.display_title)].join(', ') || 'none'}), and connectors (${[...suggestedConnectors.map((c) => c.name)].join(', ') || 'none'}) directly into the canvas.`
+          : "I've drafted a complete agent configuration based on your description and applied it to the builder."
 
       events.push({ type: 'message', role: 'assistant', kind: 'text', text: summary, processed_at: now() })
       return undefined
@@ -501,5 +646,30 @@ export const localApi = {
       mount_path: body.mount_path ?? null,
       created_at: new Date().toISOString(),
     }),
+    streamSession: async (
+      sessionId: string,
+      messageToSend: string | null,
+      callbacks: {
+        onEvent: (event: ApiSessionEventOut) => void
+        onDraft?: (draftEvent: ApiSessionEventOut) => void
+        signal?: AbortSignal
+      },
+    ): Promise<void> => {
+      if (messageToSend != null) {
+        await localApi.copilot.sendMessage(sessionId, { text: messageToSend })
+      }
+      const res = await localApi.copilot.events(sessionId)
+      for (const evt of res.events) {
+        callbacks.onEvent(evt)
+        if (
+          evt.kind === 'draft' ||
+          evt.name === 'propose_agent_package' ||
+          (evt as any).action === 'propose_agent_package' ||
+          (evt as any).action === 'propose_skill'
+        ) {
+          callbacks.onDraft?.(evt)
+        }
+      }
+    },
   },
 }

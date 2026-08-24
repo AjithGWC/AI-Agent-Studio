@@ -1,5 +1,5 @@
 import { useState, useMemo, type CSSProperties } from 'react'
-import type { Agent, AgentConnector, FileAsset, Skill, Vault } from '../types'
+import type { Agent, AgentConnector, AttachedSkill, FileAsset, Skill, Vault } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { Badge, statusTone } from '../components/Badge'
 import {
@@ -22,7 +22,7 @@ interface DashboardPageProps {
     name: string
     description: string
     model: string
-    skillIds: string[]
+    skills: AttachedSkill[]
     connectors: AgentConnector[]
     instructions: string
     enabledTools: string[]

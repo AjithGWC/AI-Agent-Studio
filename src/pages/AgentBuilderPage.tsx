@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { Agent, AgentConnector, Session, Skill } from '../types'
-import { api, ApiError } from '../api/client'
-import type { ApiSessionEventOut } from '../api/types'
+import type { Agent, AgentConnector, AttachedSkill, Session, Skill, SkillVersion } from '../types'
+import { api } from '../api/client'
+import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 import { Badge, statusTone } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
+import { CopilotChatPanel } from '../components/CopilotChatPanel'
 import {
   BrainIcon,
   CheckIcon,
@@ -14,16 +15,12 @@ import {
   PlayIcon,
   PlugIcon,
   RefreshIcon,
-  SendIcon,
   SkillsIcon,
-  SparkleIcon,
-  PaperclipIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from '../components/icons'
-import { AttachFileMenu } from '../components/AttachFileMenu'
 
-const MODEL_OPTIONS = ['claude-opus-4-5', 'claude-sonnet-4-5', 'claude-haiku-4-5']
+const MODEL_OPTIONS = ['claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5', 'claude-fable-5']
 
 const DEFAULT_AVAILABLE_CONNECTORS: AgentConnector[] = [
   { name: 'Slack', url: 'https://mcp.slack.com' },
@@ -41,7 +38,10 @@ const DEFAULT_AVAILABLE_CONNECTORS: AgentConnector[] = [
 ]
 
 const DRAG_MIME = 'application/x-agent-builder'
-const MIN_THINKING_MS = 2000
+
+// A capability placed on the canvas, augmented with which version (if any)
+// is pinned for this agent — null means "always track latest".
+type CanvasSkill = Skill & { pinnedVersion: string | null }
 
 interface AgentBuilderPageProps {
   mode: 'create' | 'edit'
@@ -55,7 +55,7 @@ interface AgentBuilderPageProps {
     name: string
     description: string
     model: string
-    skillIds: string[]
+    skills: AttachedSkill[]
     connectors: AgentConnector[]
     instructions: string
     enabledTools: string[]
@@ -63,6 +63,7 @@ interface AgentBuilderPageProps {
   onSave?: (agent: Agent) => void
   onDelete?: (id: string) => void
   onRun?: (id: string) => void
+  onCreateSkill?: (input: { display_title: string; content: string }) => Promise<Skill | void>
 }
 
 export function AgentBuilderPage({
@@ -77,12 +78,14 @@ export function AgentBuilderPage({
   onSave,
   onDelete,
   onRun,
+  onCreateSkill,
 }: AgentBuilderPageProps) {
   const [name, setName] = useState(agent?.name ?? '')
   const [description, setDescription] = useState(agent?.description ?? '')
   const [model, setModel] = useState(agent?.model ?? MODEL_OPTIONS[0])
   const [instructions, setInstructions] = useState(agent?.instructions ?? '')
-  const [skillIds, setSkillIds] = useState<string[]>(agent?.skillIds ?? [])
+  const [attachedSkillRefs, setAttachedSkillRefs] = useState<AttachedSkill[]>(agent?.skills ?? [])
+  const attachedSkillIds = useMemo(() => attachedSkillRefs.map((s) => s.id), [attachedSkillRefs])
   const [connectors, setConnectors] = useState<AgentConnector[]>(agent?.connectors ?? [])
   const [availableConnectors, setAvailableConnectors] = useState<AgentConnector[]>(() => {
     const list = [...DEFAULT_AVAILABLE_CONNECTORS]
@@ -106,6 +109,7 @@ export function AgentBuilderPage({
   const [showSimulator, setShowSimulator] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
+  useModalOpenSignal(showLogs || showSimulator || confirmDelete)
 
   // Test Simulator state
   const [simPrompt, setSimPrompt] = useState('')
@@ -132,23 +136,140 @@ export function AgentBuilderPage({
     }
   }, [agent])
 
+  const sortedSkillKey = (list: AttachedSkill[]) =>
+    JSON.stringify([...list].sort((a, b) => a.id.localeCompare(b.id)))
+
   const isDirty =
     mode === 'create' ||
     instructions !== (agent?.instructions ?? '') ||
-    JSON.stringify([...skillIds].sort()) !== JSON.stringify([...(agent?.skillIds ?? [])].sort()) ||
+    sortedSkillKey(attachedSkillRefs) !== sortedSkillKey(agent?.skills ?? []) ||
     JSON.stringify(connectors) !== JSON.stringify(agent?.connectors ?? []) ||
     JSON.stringify([...enabledTools].sort()) !== JSON.stringify([...(agent?.enabledTools ?? [])].sort())
+
+  // Creates a brand-new capability for real (not just a canvas placeholder)
+  // and attaches it once it exists, so it persists and can be reused like any
+  // other library capability.
+  function createAndAttachSkill(displayTitle: string, content: string) {
+    if (!onCreateSkill) return
+    onCreateSkill({ display_title: displayTitle, content }).then((created) => {
+      if (created) {
+        setAttachedSkillRefs((prev) => (prev.some((s) => s.id === created.id) ? prev : [...prev, { id: created.id, version: null }]))
+      }
+    })
+  }
+
+  function handlePackageDraft(
+    draft: {
+      name?: string
+      description?: string
+      model?: string
+      system_prompt?: string
+      enabled_tools?: string[]
+      mcp_servers?: AgentConnector[]
+      skills?: { display_title: string; files?: { path: string; content: string }[] }[]
+      display_title?: string
+      skill_md_content?: string
+      files?: { path: string; content: string }[]
+    },
+    action?: string,
+  ) {
+    // The canvas can receive more than one kind of draft: a full agent
+    // package (propose_agent_package), or — when the user's message is just
+    // "create a capability for X" rather than a whole agent — a standalone
+    // capability draft (propose_skill). Since this page always has a canvas,
+    // treat the latter the same way an embedded (unmatched) skill is
+    // handled: create it for real and attach it, rather than silently
+    // dropping it because it doesn't match the agent-package shape.
+    const isStandaloneSkillDraft =
+      action === 'propose_skill' ||
+      (action == null && draft.name == null && draft.system_prompt == null && (draft.skill_md_content != null || Array.isArray(draft.files)))
+    if (isStandaloneSkillDraft) {
+      const content = draft.skill_md_content ?? draft.files?.[0]?.content
+      if (content) createAndAttachSkill(draft.display_title || 'New capability', content)
+      return
+    }
+
+    if (draft.name) setName(draft.name)
+    if (draft.description != null) setDescription(draft.description)
+    if (draft.model) setModel(draft.model)
+    if (draft.system_prompt != null) setInstructions(draft.system_prompt)
+    if (Array.isArray(draft.enabled_tools) && toolOptions.length > 0) {
+      setEnabledTools(draft.enabled_tools)
+    }
+    if (Array.isArray(draft.mcp_servers)) {
+      setConnectors(draft.mcp_servers.map((s) => ({ name: s.name || '', url: s.url || '' })))
+      draft.mcp_servers.forEach((s) => {
+        if (!availableConnectors.some((c) => c.name === s.name)) {
+          setAvailableConnectors((prev) => [{ name: s.name, url: s.url }, ...prev])
+        }
+      })
+    }
+    if (Array.isArray(draft.skills)) {
+      const matchedIds: string[] = []
+      const unmatched: { display_title: string; files?: { path: string; content: string }[] }[] = []
+      draft.skills.forEach((sk) => {
+        const found = skills.find(
+          (s) => s.display_title.toLowerCase() === sk.display_title.toLowerCase()
+        )
+        if (found) {
+          if (!matchedIds.includes(found.id)) matchedIds.push(found.id)
+        } else {
+          unmatched.push(sk)
+        }
+      })
+      if (matchedIds.length > 0) {
+        setAttachedSkillRefs((prev) => {
+          const existing = new Set(prev.map((s) => s.id))
+          const additions = matchedIds.filter((id) => !existing.has(id)).map((id) => ({ id, version: null }))
+          return [...prev, ...additions]
+        })
+      }
+      // Skills the copilot proposed that aren't in the library yet are brand-new
+      // capabilities — create them for real (not just a canvas placeholder) so
+      // they persist and can be attached like any other capability.
+      unmatched.forEach((sk) => {
+        const content = sk.files?.[0]?.content
+        if (content) createAndAttachSkill(sk.display_title, content)
+      })
+    }
+  }
+
+  function getBuildContext(): string | null {
+    if (!name && !instructions && attachedSkillIds.length === 0 && connectors.length === 0) {
+      return null
+    }
+    const attachedSkillTitles = skills
+      .filter((s) => attachedSkillIds.includes(s.id))
+      .map((s) => s.display_title || s.id)
+
+    return (
+      "The agent configuration is currently displayed on the canvas and editor. If the user asks for any additions, refinements, or changes, call propose_agent_package with the COMPLETE updated package — every field — using the current values below for anything they didn't ask to change." +
+      `\n\nCurrent name: ${name || '(untitled)'}` +
+      `\nCurrent model: ${model}` +
+      `\nCurrent description: ${description || '(empty)'}` +
+      `\nCurrent system prompt:\n"""\n${instructions || '(empty)'}\n"""` +
+      `\nCurrent enabled_tools: ${JSON.stringify(enabledTools)}` +
+      `\nCurrent mcp_servers: ${JSON.stringify(connectors)}` +
+      `\nCurrent skills: ${JSON.stringify(attachedSkillTitles.map((t) => ({ display_title: t })))}`
+    )
+  }
 
   function toggleTool(toolName: string) {
     setEnabledTools((prev) => (prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName]))
   }
 
   function attachSkill(skillId: string) {
-    setSkillIds((prev) => (prev.includes(skillId) ? prev : [...prev, skillId]))
+    setAttachedSkillRefs((prev) => (prev.some((s) => s.id === skillId) ? prev : [...prev, { id: skillId, version: null }]))
   }
 
   function toggleSkill(skillId: string) {
-    setSkillIds((prev) => (prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId]))
+    setAttachedSkillRefs((prev) =>
+      prev.some((s) => s.id === skillId) ? prev.filter((s) => s.id !== skillId) : [...prev, { id: skillId, version: null }],
+    )
+  }
+
+  function setSkillVersion(skillId: string, version: string | null) {
+    setAttachedSkillRefs((prev) => prev.map((s) => (s.id === skillId ? { ...s, version } : s)))
   }
 
   function addConnector(connector: AgentConnector) {
@@ -180,14 +301,14 @@ export function AgentBuilderPage({
         name: name.trim(),
         description: description.trim(),
         model: model.trim(),
-        skillIds,
+        skills: attachedSkillRefs,
         connectors,
         instructions,
         enabledTools,
       })
       return
     }
-    if (agent) onSave?.({ ...agent, instructions, skillIds, connectors, enabledTools })
+    if (agent) onSave?.({ ...agent, instructions, skills: attachedSkillRefs, connectors, enabledTools })
   }
 
   function handleStartSimulation() {
@@ -204,7 +325,7 @@ export function AgentBuilderPage({
     setSimSteps([
       { step: 'Ingesting prompt and understanding request', status: 'active' },
       { step: `Routing to model (${model})`, status: 'pending' },
-      { step: `Applying ${skillIds.length} attached capabilities`, status: 'pending' },
+      { step: `Applying ${attachedSkillIds.length} attached capabilities`, status: 'pending' },
       { step: `Evaluating ${connectors.length} connectors`, status: 'pending' },
       { step: 'Generating assistant response', status: 'pending' },
     ])
@@ -273,7 +394,16 @@ Execution finished successfully.`
     setSimRunning(false)
   }
 
-  const attachedSkills = useMemo(() => skills.filter((s) => skillIds.includes(s.id)), [skills, skillIds])
+  const attachedSkills = useMemo(
+    () =>
+      attachedSkillRefs
+        .map((ref) => {
+          const skill = skills.find((s) => s.id === ref.id)
+          return skill ? { ...skill, pinnedVersion: ref.version } : null
+        })
+        .filter((s): s is CanvasSkill => s !== null),
+    [skills, attachedSkillRefs],
+  )
 
   const body = (
     <>
@@ -307,7 +437,7 @@ Execution finished successfully.`
               ) : (
                 <ul className="builder-lib-list">
                   {skills.map((skill) => {
-                    const attached = skillIds.includes(skill.id)
+                    const attached = attachedSkillIds.includes(skill.id)
                     return (
                       <li
                         key={skill.id}
@@ -549,16 +679,65 @@ Execution finished successfully.`
             onRemoveConnector={removeConnector}
             onDropSkill={attachSkill}
             onDropConnector={addConnector}
+            onSetSkillVersion={setSkillVersion}
           />
         </section>
 
         {/* RIGHT: copilot with mascot */}
-        <CopilotPanel
-          availableSkills={skills}
-          attachedSkillIds={skillIds}
-          attachedConnectorNames={connectors.map((c) => c.name)}
-          onAttachSkill={attachSkill}
-          onAttachConnector={(connector) => addConnector(connector)}
+        <CopilotChatPanel
+          title="Agent copilot"
+          hint="Describe what you want this agent to do — I'll draft its instructions, capabilities, and connectors into the canvas."
+          placeholder="Describe the agent or attach files…"
+          emptyHint='Try: "Create a customer support triage agent that posts in Slack."'
+          draftBubbleText="configured name, instructions, capabilities, and actions into the builder. Review or customize whenever you like!"
+          getContext={getBuildContext}
+          onDraft={handlePackageDraft}
+          renderExtraToolUse={(event, index) => {
+            if (event.kind === 'tool_use' && event.name === 'attach_skill') {
+              const skillId = (event.input?.skill_id as string) ?? ''
+              const title = (event.input?.display_title as string) ?? skillId
+              const known = skills.some((s) => s.id === skillId)
+              const attached = attachedSkillIds.includes(skillId)
+              return (
+                <div key={index} className="builder-suggestion-chip">
+                  <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
+                    <SkillsIcon />
+                  </span>
+                  <span className="builder-suggestion-label">Suggested capability: {title}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary builder-attach-btn"
+                    disabled={!known || attached}
+                    onClick={() => attachSkill(skillId)}
+                  >
+                    {attached ? 'Attached' : 'Attach'}
+                  </button>
+                </div>
+              )
+            }
+            if (event.kind === 'tool_use' && event.name === 'attach_connector') {
+              const connectorName = (event.input?.name as string) ?? 'Connector'
+              const url = (event.input?.url as string) ?? ''
+              const attached = connectors.some((c) => c.name === connectorName)
+              return (
+                <div key={index} className="builder-suggestion-chip">
+                  <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
+                    <PlugIcon />
+                  </span>
+                  <span className="builder-suggestion-label">Suggested connector: {connectorName}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary builder-attach-btn"
+                    disabled={attached}
+                    onClick={() => addConnector({ name: connectorName, url })}
+                  >
+                    {attached ? 'Added' : 'Add'}
+                  </button>
+                </div>
+              )
+            }
+            return null
+          }}
         />
       </div>
 
@@ -762,7 +941,7 @@ interface BuilderCanvasProps {
   agentLabel: string
   agentModel: string
   isActive: boolean
-  attachedSkills: Skill[]
+  attachedSkills: CanvasSkill[]
   connectors: AgentConnector[]
   expanded: boolean
   onToggleExpanded: () => void
@@ -770,6 +949,7 @@ interface BuilderCanvasProps {
   onRemoveConnector: (name: string) => void
   onDropSkill: (skillId: string) => void
   onDropConnector: (connector: AgentConnector) => void
+  onSetSkillVersion: (skillId: string, version: string | null) => void
 }
 
 function laneY(index: number, count: number): number {
@@ -789,12 +969,40 @@ function BuilderCanvas({
   onRemoveConnector,
   onDropSkill,
   onDropConnector,
+  onSetSkillVersion,
 }: BuilderCanvasProps) {
   const [dragOver, setDragOver] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({})
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
+  const [versionOptions, setVersionOptions] = useState<Record<string, SkillVersion[]>>({})
   const viewportRef = useRef<HTMLDivElement>(null)
+
+  // Lazily fetch each attached capability's version history the first time it
+  // lands on the canvas, so the version picker has real options to offer.
+  useEffect(() => {
+    attachedSkills.forEach((skill) => {
+      if (skill.id in versionOptions) return
+      api.skills
+        .versions(skill.id)
+        .then((res) => {
+          setVersionOptions((prev) => ({
+            ...prev,
+            [skill.id]: res.versions.map((v) => ({
+              version: v.version,
+              name: v.name,
+              description: v.description ?? null,
+              directory: v.directory,
+              created_at: v.created_at,
+            })),
+          }))
+        })
+        .catch(() => {
+          // Leave the picker showing "Latest only" if the version list can't be fetched.
+        })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachedSkills.map((s) => s.id).join(',')])
 
   function avoidBrainCore(x: number, y: number, fallbackSide: 'left' | 'right' = 'left'): { x: number; y: number } {
     const clampedX = Math.min(96, Math.max(4, x))
@@ -1029,7 +1237,26 @@ function BuilderCanvas({
                 </button>
                 <div className="builder-node-title">{skill.display_title}</div>
                 <div className="builder-node-sub">{skill.source}</div>
-                <span className="node-tag skill">capability</span>
+                <div className="builder-node-footer">
+                  <span className="node-tag skill">capability</span>
+                  <select
+                    className="builder-node-version-select"
+                    value={skill.pinnedVersion ?? ''}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onSetSkillVersion(skill.id, e.target.value || null)}
+                    title="Pin a specific version, or track latest"
+                  >
+                    <option value="">Latest{skill.latestVersion ? ` (v${skill.latestVersion})` : ''}</option>
+                    {(versionOptions[skill.id] ?? [])
+                      .filter((v) => v.version !== skill.latestVersion)
+                      .map((v) => (
+                        <option key={v.version} value={v.version}>
+                          v{v.version}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
             ))
           )}
@@ -1076,216 +1303,3 @@ function BuilderCanvas({
   )
 }
 
-interface CopilotPanelProps {
-  availableSkills: Skill[]
-  attachedSkillIds: string[]
-  attachedConnectorNames: string[]
-  onAttachSkill: (skillId: string) => void
-  onAttachConnector: (connector: AgentConnector) => void
-}
-
-function CopilotPanel({ availableSkills, attachedSkillIds, attachedConnectorNames, onAttachSkill, onAttachConnector }: CopilotPanelProps) {
-  const [sessionId, setSessionId] = useState<string | null>(null)
-  const [events, setEvents] = useState<ApiSessionEventOut[]>([])
-  const [input, setInput] = useState('')
-  const [pendingUploads, setPendingUploads] = useState<string[]>([])
-  const [sending, setSending] = useState(false)
-  const [showThinking, setShowThinking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    api.copilot
-      .createSession()
-      .then((session) => {
-        if (!cancelled) setSessionId(session.id)
-      })
-      .catch(() => {
-        if (!cancelled) setError('Copilot is unavailable right now.')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [events, showThinking])
-
-  async function pollEvents(id: string) {
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const res = await api.copilot.events(id)
-      setEvents(res.events)
-      const last = res.events[res.events.length - 1]
-      if (last && last.role === 'assistant' && last.kind === 'text') return
-      await new Promise((resolve) => setTimeout(resolve, 1100))
-    }
-  }
-
-  async function send() {
-    const prefix = pendingUploads.map((name) => `Uploaded: ${name}`).join('\n')
-    const body = input.trim()
-    const fullText = prefix && body ? `${prefix}\n${body}` : prefix || body
-    if (!fullText || !sessionId || sending) return
-    setSending(true)
-    setShowThinking(true)
-    setError(null)
-    setInput('')
-    setPendingUploads([])
-    const startedAt = Date.now()
-    try {
-      await api.copilot.sendMessage(sessionId, { text: fullText })
-      await pollEvents(sessionId)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to reach the copilot.')
-    } finally {
-      setSending(false)
-      const remaining = Math.max(0, MIN_THINKING_MS - (Date.now() - startedAt))
-      setTimeout(() => setShowThinking(false), remaining)
-    }
-  }
-
-  const mascotState = showThinking ? 'thinking' : input.trim().length > 0 ? 'typing' : 'speaking'
-
-  return (
-    <aside className="panel builder-copilot">
-      <div className="panel-header builder-copilot-header">
-        <div className="card-title-group">
-          <span className="icon-chip icon-chip-sm">
-            <SparkleIcon />
-          </span>
-          <h2>Agent copilot</h2>
-        </div>
-      </div>
-
-      <div className="builder-copilot-mascot">
-        <div className="builder-copilot-mascot-pod">
-          <img key={mascotState} src={`/mascot/${mascotState}.gif`} alt="" />
-        </div>
-      </div>
-
-      <p className="builder-copilot-hint">
-        Describe what you want this agent to do — I'll suggest capabilities and connectors to attach.
-      </p>
-
-      <div className="builder-copilot-messages" ref={listRef}>
-        {events.length === 0 && !error && (
-          <div className="builder-copilot-empty">Try: "Handle refund requests and post updates in Slack."</div>
-        )}
-        {events.map((event, index) => {
-          if (event.kind === 'tool_use' && event.name === 'attach_skill') {
-            const skillId = (event.input?.skill_id as string) ?? ''
-            const title = (event.input?.display_title as string) ?? skillId
-            const known = availableSkills.some((s) => s.id === skillId)
-            const attached = attachedSkillIds.includes(skillId)
-            return (
-              <div key={index} className="builder-suggestion-chip">
-                <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--violet)' } as CSSProperties}>
-                  <SkillsIcon />
-                </span>
-                <span className="builder-suggestion-label">Suggested capability: {title}</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary builder-attach-btn"
-                  disabled={!known || attached}
-                  onClick={() => onAttachSkill(skillId)}
-                >
-                  {attached ? 'Attached' : 'Attach'}
-                </button>
-              </div>
-            )
-          }
-          if (event.kind === 'tool_use' && event.name === 'attach_connector') {
-            const connectorName = (event.input?.name as string) ?? 'Connector'
-            const url = (event.input?.url as string) ?? ''
-            const attached = attachedConnectorNames.includes(connectorName)
-            return (
-              <div key={index} className="builder-suggestion-chip">
-                <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--teal)' } as CSSProperties}>
-                  <PlugIcon />
-                </span>
-                <span className="builder-suggestion-label">Suggested connector: {connectorName}</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary builder-attach-btn"
-                  disabled={attached}
-                  onClick={() => onAttachConnector({ name: connectorName, url })}
-                >
-                  {attached ? 'Added' : 'Add'}
-                </button>
-              </div>
-            )
-          }
-          if (event.kind === 'text') {
-            return (
-              <div key={index} className={`builder-chat-bubble ${event.role === 'user' ? 'user' : 'assistant'}`}>
-                {event.text}
-              </div>
-            )
-          }
-          return null
-        })}
-        {showThinking && (
-          <div className="builder-chat-bubble assistant builder-chat-thinking">
-            <span className="thinking-dots">
-              <span className="thinking-dot" />
-              <span className="thinking-dot" />
-              <span className="thinking-dot" />
-            </span>
-            <span>Thinking…</span>
-          </div>
-        )}
-      </div>
-
-      {error && <p className="field-error">{error}</p>}
-
-      {pendingUploads.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 8px 6px' }}>
-          {pendingUploads.map((name, i) => (
-            <span
-              key={`${name}-${i}`}
-              className="badge badge-accent"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 8px' }}
-            >
-              <PaperclipIcon size="xs" />
-              <span>{name}</span>
-            </span>
-          ))}
-        </div>
-      )}
-
-      <form
-        className="builder-copilot-input-row"
-        onSubmit={(event) => {
-          event.preventDefault()
-          send()
-        }}
-      >
-        {sessionId && (
-          <AttachFileMenu
-            scope="copilot"
-            resolveSessionId={async () => sessionId}
-            onAttached={(_res, filename) => setPendingUploads((prev) => [...prev, filename])}
-            disabled={!sessionId || sending || showThinking}
-          />
-        )}
-        <input
-          className="text-input"
-          placeholder="Describe the agent or attach files…"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          disabled={!sessionId || showThinking}
-        />
-        <button
-          type="submit"
-          className="btn btn-primary builder-send-btn"
-          disabled={!sessionId || sending || showThinking || (!input.trim() && pendingUploads.length === 0)}
-          aria-label="Send"
-        >
-          <SendIcon />
-        </button>
-      </form>
-    </aside>
-  )
-}

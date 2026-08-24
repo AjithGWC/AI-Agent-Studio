@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 
 interface ModalProps {
   title: string
@@ -7,6 +8,7 @@ interface ModalProps {
 }
 
 export function Modal({ title, onClose, children }: ModalProps) {
+  useModalOpenSignal(true)
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>

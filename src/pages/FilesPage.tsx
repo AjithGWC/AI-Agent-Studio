@@ -2,6 +2,7 @@ import { useRef, useState, useMemo } from 'react'
 import type { FileAsset } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { formatRelativeTime } from '../utils/time'
+import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 import {
   FilesIcon,
   SearchIcon,
@@ -17,6 +18,7 @@ export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [viewingFile, setViewingFile] = useState<FileAsset | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  useModalOpenSignal(viewingFile != null)
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]

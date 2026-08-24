@@ -40,7 +40,7 @@ export function mapAgent(raw: ApiAgentSummary | ApiAgentDetail, toolOptions: str
     version: raw.version,
     status: raw.archived_at ? 'Archived' : 'Active',
     instructions: detail.system ?? null,
-    skillIds: detail.skills?.map((s) => s.skill_id) ?? [],
+    skills: detail.skills?.map((s) => ({ id: s.skill_id, version: s.version ?? null })) ?? [],
     connectors: detail.mcp_servers?.map((m) => ({ name: m.name, url: m.url, type: m.type })) ?? [],
     enabledTools: extractEnabledTools(detail.tools, toolOptions),
     updated_at: raw.updated_at ?? raw.created_at ?? new Date(0).toISOString(),
@@ -52,6 +52,7 @@ export function mapSkill(raw: ApiSkillSummary): Skill {
     id: raw.id,
     display_title: raw.display_title ?? raw.id,
     source: raw.source ?? 'Unknown',
+    latestVersion: raw.latest_version ?? null,
     updated_at: raw.updated_at ?? raw.created_at ?? new Date(0).toISOString(),
   }
 }

@@ -127,6 +127,7 @@
   --positive-bg: rgba(5, 150, 105, 0.1);
   --warning: #d97706;
   --warning-bg: rgba(217, 119, 6, 0.1);
+  --warning-border: rgba(217, 119, 6, 0.35);
 
   --violet: #7c3aed;
   --violet-bg: rgba(124, 58, 237, 0.1);

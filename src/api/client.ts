@@ -21,14 +21,20 @@ import type {
   ApiSessionCreateRequest,
   ApiSessionDetail,
   ApiSessionEventListResponse,
+  ApiSessionEventOut,
   ApiSessionFileAttachRequest,
   ApiSessionFileOut,
   ApiSessionListResponse,
   ApiSetTenantKeyRequest,
   ApiSignupRequest,
   ApiSkillCreateRequest,
+  ApiSkillFilesResponse,
   ApiSkillListResponse,
+  ApiSkillSaveRequest,
   ApiSkillSaveResponse,
+  ApiSkillSummary,
+  ApiSkillTemplateResponse,
+  ApiSkillVersionListResponse,
   ApiTenantOut,
   ApiUserCreateRequest,
   ApiUserListResponse,
@@ -160,9 +166,96 @@ const liveApi = {
     events: (sessionId: string) => request<ApiSessionEventListResponse>(`/sessions/${sessionId}/events?limit=50`),
     attachFile: (sessionId: string, body: ApiSessionFileAttachRequest) =>
       request<ApiSessionFileOut>(`/sessions/${sessionId}/files`, { method: 'POST', body: JSON.stringify(body) }),
+    streamSession: async (
+      sessionId: string,
+      messageToSend: string | null,
+      callbacks: {
+        onEvent: (event: ApiSessionEventOut) => void
+        signal?: AbortSignal
+      },
+    ): Promise<void> => {
+      const token = getAuthToken()
+      const headers = new Headers({
+        'ngrok-skip-browser-warning': 'true',
+        Accept: 'text/event-stream',
+      })
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`)
+      }
+
+      if (messageToSend != null) {
+        await request(`/sessions/${sessionId}/events`, {
+          method: 'POST',
+          body: JSON.stringify({ text: messageToSend }),
+          signal: callbacks.signal,
+        })
+      }
+
+      let streamRes: Response
+      try {
+        streamRes = await fetch(`${API_BASE}/sessions/${sessionId}/stream`, {
+          headers,
+          signal: callbacks.signal,
+        })
+      } catch {
+        const res = await request<ApiSessionEventListResponse>(`/sessions/${sessionId}/events?limit=50`, {
+          signal: callbacks.signal,
+        })
+        for (const evt of res.events) {
+          callbacks.onEvent(evt)
+        }
+        return
+      }
+
+      if (!streamRes.ok || !streamRes.body) {
+        const res = await request<ApiSessionEventListResponse>(`/sessions/${sessionId}/events?limit=50`, {
+          signal: callbacks.signal,
+        })
+        for (const evt of res.events) {
+          callbacks.onEvent(evt)
+        }
+        return
+      }
+
+      const reader = streamRes.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split(/\r?\n/)
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (trimmed.startsWith('data:')) {
+            const jsonStr = trimmed.slice(5).trim()
+            if (!jsonStr || jsonStr === '[DONE]') continue
+            try {
+              const evt = JSON.parse(jsonStr) as ApiSessionEventOut
+              callbacks.onEvent(evt)
+              if (evt.kind === 'status' && (evt.status === 'idle' || evt.status === 'terminated')) {
+                return
+              }
+            } catch {
+              // ignore parse error
+            }
+          }
+        }
+      }
+    },
   },
   skills: {
     list: () => request<ApiSkillListResponse>('/skills?limit=100'),
+    get: (id: string) => request<ApiSkillSummary>(`/skills/${id}`),
+    template: () => request<ApiSkillTemplateResponse>('/skills/_template'),
+    versions: (id: string) => request<ApiSkillVersionListResponse>(`/skills/${id}/versions?limit=100`),
+    versionFiles: (id: string, version: string) =>
+      request<ApiSkillFilesResponse>(`/skills/${id}/versions/${version}/files`),
+    saveFiles: (id: string, body: ApiSkillSaveRequest) =>
+      request<ApiSkillSaveResponse>(`/skills/${id}/files`, { method: 'PUT', body: JSON.stringify(body) }),
     create: (body: ApiSkillCreateRequest) =>
       request<ApiSkillSaveResponse>('/skills', { method: 'POST', body: JSON.stringify(body) }),
     delete: (id: string) => request<void>(`/skills/${id}`, { method: 'DELETE' }),
@@ -203,6 +296,112 @@ const liveApi = {
     },
     attachFile: (sessionId: string, body: ApiSessionFileAttachRequest) =>
       request<ApiSessionFileOut>(`/copilot/sessions/${sessionId}/files`, { method: 'POST', body: JSON.stringify(body) }),
+    streamSession: async (
+      sessionId: string,
+      messageToSend: string | null,
+      callbacks: {
+        onEvent: (event: ApiSessionEventOut) => void
+        onDraft?: (draftEvent: ApiSessionEventOut) => void
+        signal?: AbortSignal
+      },
+    ): Promise<void> => {
+      const token = getAuthToken()
+      const headers = new Headers({
+        'ngrok-skip-browser-warning': 'true',
+        Accept: 'text/event-stream',
+      })
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`)
+      }
+
+      if (messageToSend != null) {
+        await request(`/copilot/sessions/${sessionId}/events`, {
+          method: 'POST',
+          body: JSON.stringify({ text: messageToSend }),
+          signal: callbacks.signal,
+        })
+      }
+
+      let streamRes: Response
+      try {
+        streamRes = await fetch(`${API_BASE}/copilot/sessions/${sessionId}/stream`, {
+          headers,
+          signal: callbacks.signal,
+        })
+      } catch {
+        // Fallback: single call to events
+        const res = await request<ApiSessionEventListResponse>(`/copilot/sessions/${sessionId}/events`, {
+          signal: callbacks.signal,
+        })
+        for (const evt of res.events) {
+          callbacks.onEvent(evt)
+          if (
+            evt.kind === 'draft' ||
+            evt.name === 'propose_agent_package' ||
+            (evt as any).action === 'propose_agent_package' ||
+            (evt as any).action === 'propose_skill'
+          ) {
+            callbacks.onDraft?.(evt)
+          }
+        }
+        return
+      }
+
+      if (!streamRes.ok || !streamRes.body) {
+        const res = await request<ApiSessionEventListResponse>(`/copilot/sessions/${sessionId}/events`, {
+          signal: callbacks.signal,
+        })
+        for (const evt of res.events) {
+          callbacks.onEvent(evt)
+          if (
+            evt.kind === 'draft' ||
+            evt.name === 'propose_agent_package' ||
+            (evt as any).action === 'propose_agent_package' ||
+            (evt as any).action === 'propose_skill'
+          ) {
+            callbacks.onDraft?.(evt)
+          }
+        }
+        return
+      }
+
+      const reader = streamRes.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split(/\r?\n/)
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (trimmed.startsWith('data:')) {
+            const jsonStr = trimmed.slice(5).trim()
+            if (!jsonStr || jsonStr === '[DONE]') continue
+            try {
+              const evt = JSON.parse(jsonStr) as ApiSessionEventOut
+              if (
+                evt.kind === 'draft' ||
+                evt.name === 'propose_agent_package' ||
+                (evt as any).action === 'propose_agent_package' ||
+                (evt as any).action === 'propose_skill'
+              ) {
+                callbacks.onDraft?.(evt)
+              }
+              callbacks.onEvent(evt)
+              if (evt.kind === 'status' && (evt.status === 'idle' || evt.status === 'terminated')) {
+                return
+              }
+            } catch {
+              // ignore parse failure
+            }
+          }
+        }
+      }
+    },
   },
 }
 

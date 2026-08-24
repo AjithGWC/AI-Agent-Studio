@@ -6,6 +6,7 @@ import { CreateVaultModal } from '../components/CreateVaultModal'
 import { AddSecretModal } from '../components/AddSecretModal'
 import { VaultsIcon } from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
+import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 
 interface VaultsPageProps {
   vaults: Vault[]
@@ -17,6 +18,7 @@ export function VaultsPage({ vaults, onCreate, onAddSecret }: VaultsPageProps) {
   const [showCreate, setShowCreate] = useState(false)
   const [viewingVault, setViewingVault] = useState<Vault | null>(null)
   const [addingSecretTo, setAddingSecretTo] = useState<Vault | null>(null)
+  useModalOpenSignal(viewingVault != null)
 
   return (
     <div className="page">
