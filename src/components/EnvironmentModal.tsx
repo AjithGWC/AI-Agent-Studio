@@ -5,21 +5,28 @@ interface EnvironmentModalProps {
   title: string
   submitLabel: string
   onClose: () => void
-  onSubmit: (input: { name: string; description?: string }) => void
+  onSubmit: (input: { name: string; description?: string }) => Promise<void>
 }
 
 export function EnvironmentModal({ title, submitLabel, onClose, onSubmit }: EnvironmentModalProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) {
       setError('Workspace name is required')
       return
     }
-    onSubmit({ name: name.trim(), description: description.trim() || undefined })
+    setSubmitting(true)
+    try {
+      await onSubmit({ name: name.trim(), description: description.trim() || undefined })
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -54,11 +61,11 @@ export function EnvironmentModal({ title, submitLabel, onClose, onSubmit }: Envi
         />
 
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary">
-            {submitLabel}
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Saving…' : submitLabel}
           </button>
         </div>
       </form>

@@ -10,8 +10,8 @@ import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 
 interface VaultsPageProps {
   vaults: Vault[]
-  onCreate: (input: { name: string }) => void
-  onAddSecret: (id: string, input: { name: string; value: string }) => void
+  onCreate: (input: { name: string }) => Promise<void>
+  onAddSecret: (id: string, input: { name: string; value: string }) => Promise<void>
 }
 
 export function VaultsPage({ vaults, onCreate, onAddSecret }: VaultsPageProps) {
@@ -69,23 +69,14 @@ export function VaultsPage({ vaults, onCreate, onAddSecret }: VaultsPageProps) {
       )}
 
       {showCreate && (
-        <CreateVaultModal
-          onClose={() => setShowCreate(false)}
-          onCreate={(input) => {
-            onCreate(input)
-            setShowCreate(false)
-          }}
-        />
+        <CreateVaultModal onClose={() => setShowCreate(false)} onCreate={onCreate} />
       )}
 
       {addingSecretTo && (
         <AddSecretModal
           vaultName={addingSecretTo.name}
           onClose={() => setAddingSecretTo(null)}
-          onSubmit={(input) => {
-            onAddSecret(addingSecretTo.id, input)
-            setAddingSecretTo(null)
-          }}
+          onSubmit={(input) => onAddSecret(addingSecretTo.id, input)}
         />
       )}
 

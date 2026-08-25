@@ -50,6 +50,7 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saveOk, setSaveOk] = useState<string | null>(null)
+  const [pendingUserId, setPendingUserId] = useState<string | null>(null)
 
   function loadUsers() {
     api.users
@@ -110,6 +111,7 @@ export function UsersPage() {
 
   async function handleToggleRole(u: ApiUserOut) {
     const nextRole = u.role === 'admin' ? 'user' : 'admin'
+    setPendingUserId(u.id)
     try {
       const updated = await api.users.update(u.id, { role: nextRole })
       setUsers((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
@@ -117,11 +119,14 @@ export function UsersPage() {
       setUsers((prev) =>
         prev.map((item) => (item.id === u.id ? { ...item, role: nextRole } : item))
       )
+    } finally {
+      setPendingUserId(null)
     }
   }
 
   async function handleToggleActive(u: ApiUserOut) {
     const nextActive = !u.is_active
+    setPendingUserId(u.id)
     try {
       const updated = await api.users.update(u.id, { is_active: nextActive })
       setUsers((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
@@ -129,6 +134,8 @@ export function UsersPage() {
       setUsers((prev) =>
         prev.map((item) => (item.id === u.id ? { ...item, is_active: nextActive } : item))
       )
+    } finally {
+      setPendingUserId(null)
     }
   }
 
@@ -179,16 +186,18 @@ export function UsersPage() {
                     <button
                       type="button"
                       className="link-btn"
+                      disabled={pendingUserId === u.id}
                       onClick={() => handleToggleRole(u)}
                     >
-                      Make {u.role === 'admin' ? 'user' : 'admin'}
+                      {pendingUserId === u.id ? 'Working…' : `Make ${u.role === 'admin' ? 'user' : 'admin'}`}
                     </button>
                     <button
                       type="button"
                       className={`link-btn ${u.is_active ? 'danger' : ''}`}
+                      disabled={pendingUserId === u.id}
                       onClick={() => handleToggleActive(u)}
                     >
-                      {u.is_active ? 'Disable' : 'Re-enable'}
+                      {pendingUserId === u.id ? 'Working…' : u.is_active ? 'Disable' : 'Re-enable'}
                     </button>
                   </div>
                 )}

@@ -2100,6 +2100,42 @@
   z-index: 999;
 }
 
+/* While the canvas is expanded, the Library/Actions column would otherwise
+   be hidden behind the fullscreen backdrop — float it above the backdrop as
+   a popup instead, and pull the canvas in from the left so the two don't
+   overlap. */
+.builder-grid-canvas-expanded .builder-left-col {
+  position: fixed;
+  top: 24px;
+  bottom: 24px;
+  left: 24px;
+  width: 280px;
+  height: auto;
+  z-index: 1001;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lift);
+}
+
+.builder-grid-canvas-expanded .builder-canvas-fullscreen {
+  left: 320px;
+}
+
+@media (max-width: 900px) {
+  .builder-grid-canvas-expanded .builder-left-col {
+    left: 12px;
+    right: 12px;
+    top: 12px;
+    bottom: auto;
+    width: auto;
+    max-height: 200px;
+  }
+  .builder-grid-canvas-expanded .builder-canvas-fullscreen {
+    left: 12px;
+    right: 12px;
+    top: 224px;
+  }
+}
+
 /* Full Page Bottom Panels: 2 Equal Columns */
 .builder-bottom-grid,
 .builder-below-canvas-grid {
@@ -2304,6 +2340,19 @@
   border-bottom-left-radius: 2px;
 }
 
+.builder-chat-line-heading {
+  margin-top: 10px;
+}
+
+.builder-chat-line-heading:first-child {
+  margin-top: 0;
+}
+
+.builder-chat-bold {
+  font-size: 1.1em;
+  font-weight: 700;
+}
+
 .builder-chat-thinking {
   display: flex;
   align-items: center;
@@ -2452,6 +2501,11 @@
   gap: 8px;
 }
 
+.builder-copilot-input-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .builder-send-btn {
   padding: 0 14px;
 }
@@ -2461,12 +2515,25 @@
 .sim-modal {
   max-width: 780px !important;
   width: 90%;
+  /* The header stays pinned and only the body scrolls — without this, a
+     tall test-run output pushes the header above the viewport and the rest
+     below it, with no way to scroll back to either. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+}
+
+.sim-modal .modal-header {
+  flex-shrink: 0;
 }
 
 .sim-modal-body {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .sim-input-row {
@@ -2583,6 +2650,28 @@
   color: #e2e8f0;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.sim-result-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sim-result-success {
+  background: var(--positive-bg);
+  border: 1px solid var(--positive-border);
+  color: var(--positive);
+}
+
+.sim-result-failure {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
 }
 
 /* ---------- Forms & Inputs ---------- */
@@ -3429,6 +3518,38 @@
   }
   .modal {
     padding: 20px 16px;
+  }
+  .skill-editor-backdrop {
+    padding: 0;
+  }
+  .skill-editor-overlay {
+    max-width: 100%;
+    height: 100vh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .skill-editor-overlay-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .skill-editor-overlay-title-group {
+    width: 100%;
+  }
+  .skill-editor-version-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .skill-editor-overlay-body {
+    padding: 12px 14px;
+  }
+  .skill-editor-overlay-actions {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+  .skill-editor-overlay-actions .btn {
+    flex: 1;
+    min-width: 140px;
   }
 }
 
@@ -4487,6 +4608,56 @@
   border-color: var(--violet);
   transform: translateY(-2px);
   box-shadow: 0 6px 18px -2px rgba(139, 92, 246, 0.25);
+}
+
+.builder-skill-draft-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--positive-bg), rgba(16, 185, 129, 0.04));
+  border: 1px solid var(--positive-border);
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s var(--ease);
+  text-align: left;
+  animation: bubbleSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.builder-skill-draft-card:hover {
+  border-color: var(--positive);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -2px rgba(16, 185, 129, 0.25);
+}
+
+.builder-skill-draft-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.builder-skill-draft-card-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--positive);
+}
+
+.builder-skill-draft-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-h);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builder-skill-draft-card-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 /* ---------- Stat Cards & Dashboard Tiles Interactive Sheen ---------- */

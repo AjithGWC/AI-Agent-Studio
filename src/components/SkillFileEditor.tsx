@@ -23,7 +23,7 @@ export function SkillFileEditor({ draft, editable }: SkillFileEditorProps) {
         <ul className="skill-file-tree-list">
           {visiblePaths.map((path) => (
             <li key={path} className={path === selectedPath ? 'active' : ''}>
-              <button type="button" className="link-btn skill-file-tree-item" onClick={() => setSelectedPath(path)}>
+              <button type="button" className="link-btn skill-file-tree-item" title={path} onClick={() => setSelectedPath(path)}>
                 {path}
               </button>
               {editable && (

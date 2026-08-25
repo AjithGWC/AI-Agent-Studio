@@ -4,15 +4,16 @@ import { Modal } from './Modal'
 interface AddSecretModalProps {
   vaultName: string
   onClose: () => void
-  onSubmit: (input: { name: string; value: string }) => void
+  onSubmit: (input: { name: string; value: string }) => Promise<void>
 }
 
 export function AddSecretModal({ vaultName, onClose, onSubmit }: AddSecretModalProps) {
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) {
       setError('Secret name is required')
@@ -22,7 +23,13 @@ export function AddSecretModal({ vaultName, onClose, onSubmit }: AddSecretModalP
       setError('Secret value is required')
       return
     }
-    onSubmit({ name: name.trim(), value })
+    setSubmitting(true)
+    try {
+      await onSubmit({ name: name.trim(), value })
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -58,11 +65,11 @@ export function AddSecretModal({ vaultName, onClose, onSubmit }: AddSecretModalP
         />
 
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary">
-            Add secret
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Adding…' : 'Add secret'}
           </button>
         </div>
       </form>

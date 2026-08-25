@@ -7,7 +7,7 @@ import { formatRelativeTime } from '../utils/time'
 
 interface EnvironmentsPageProps {
   environments: Environment[]
-  onCreate: (input: { name: string; description?: string }) => void
+  onCreate: (input: { name: string; description?: string }) => Promise<void>
 }
 
 export function EnvironmentsPage({ environments, onCreate }: EnvironmentsPageProps) {
@@ -57,10 +57,7 @@ export function EnvironmentsPage({ environments, onCreate }: EnvironmentsPagePro
           title="Add workspace"
           submitLabel="Add workspace"
           onClose={() => setShowCreate(false)}
-          onSubmit={(input) => {
-            onCreate(input)
-            setShowCreate(false)
-          }}
+          onSubmit={onCreate}
         />
       )}
     </div>

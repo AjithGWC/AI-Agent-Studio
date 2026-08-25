@@ -52,6 +52,31 @@ function isDraftEvent(event: ApiSessionEventOut): boolean {
   return event.kind === 'draft' || event.type === 'draft' || !!draftAction(event as any)
 }
 
+const BOLD_RUN = /(\*\*[^*]+\*\*)/g
+
+// Renders one line of chat text with **bold** runs turned into real bold,
+// larger text. A line that opens with a bold run reads as a section heading
+// (e.g. "**Package drafted:**") rather than an inline label like
+// "- **Name:** ..." — those get a break before them so headings don't run
+// straight into whatever the previous line was.
+function renderChatLine(line: string, key: number) {
+  const isHeading = line.trimStart().startsWith('**')
+  const parts = line.split(BOLD_RUN).filter((part) => part.length > 0)
+  return (
+    <div key={key} className={isHeading ? 'builder-chat-line builder-chat-line-heading' : 'builder-chat-line'}>
+      {parts.map((part, i) =>
+        part.startsWith('**') && part.endsWith('**') ? (
+          <strong key={i} className="builder-chat-bold">
+            {part.slice(2, -2)}
+          </strong>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </div>
+  )
+}
+
 export interface CopilotChatPanelProps {
   title?: string
   hint: string
@@ -69,6 +94,15 @@ export interface CopilotChatPanelProps {
   // caller warn before closing a page that would silently lose that reply.
   onActivity?: () => void
   renderExtraToolUse?: (event: ApiSessionEventOut, index: number) => ReactNode | null
+  // Lets a page override how a specific draft renders (e.g. a distinct card
+  // for a drafted capability instead of the generic "Drafted" bubble). Return
+  // null to fall back to the default bubble for that event.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  renderDraft?: (input: any, action: string | undefined, index: number) => ReactNode | null
+  // Fires whenever the active copilot session changes (initial creation, or
+  // "New conversation") — lets a page that shows "recent sessions" surface
+  // the drafting conversation too, not just agent-run sessions.
+  onSessionReady?: (sessionId: string) => void
 }
 
 export function CopilotChatPanel({
@@ -81,6 +115,8 @@ export function CopilotChatPanel({
   onDraft,
   onActivity,
   renderExtraToolUse,
+  renderDraft,
+  onSessionReady,
 }: CopilotChatPanelProps) {
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [events, setEvents] = useState<ApiSessionEventOut[]>([])
@@ -110,6 +146,11 @@ export function CopilotChatPanel({
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
   }, [events, showThinking])
+
+  useEffect(() => {
+    if (sessionId) onSessionReady?.(sessionId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId])
 
   function handleNewConversation() {
     api.copilot.createSession().then((session) => {
@@ -220,6 +261,9 @@ export function CopilotChatPanel({
         {events.length === 0 && !error && <div className="builder-copilot-empty">{emptyHint}</div>}
         {events.map((event, index) => {
           if (isDraftEvent(event)) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const custom = renderDraft?.((event as any).input, draftAction(event as any), index)
+            if (custom) return custom
             return (
               <div
                 key={index}
@@ -290,9 +334,7 @@ export function CopilotChatPanel({
 
             return (
               <div key={index} className={`builder-chat-bubble ${isUser ? 'user' : 'assistant'}`}>
-                {event.text.split('\n').map((line, i) => (
-                  <div key={i}>{line}</div>
-                ))}
+                {event.text.split('\n').map((line, i) => renderChatLine(line, i))}
               </div>
             )
           }

@@ -1,11 +1,14 @@
 ﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Agent, AgentConnector, AttachedSkill, Session, Skill, SkillVersion } from '../types'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
+import { formatRelativeTime } from '../utils/time'
 import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 import { Badge, statusTone } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { CopilotChatPanel } from '../components/CopilotChatPanel'
+import { SkillEditorOverlay } from '../components/SkillEditorOverlay'
+import { SkillDraftCard } from '../components/SkillDraftCard'
 import {
   BrainIcon,
   CheckIcon,
@@ -43,6 +46,32 @@ const DRAG_MIME = 'application/x-agent-builder'
 // is pinned for this agent — null means "always track latest".
 type CanvasSkill = Skill & { pinnedVersion: string | null }
 
+interface SkillDraftInput {
+  display_title: string
+  files?: { path: string; content: string }[]
+}
+
+// Splits the copilot's proposed skills into ones already in the library
+// (attach by id) vs. genuinely new ones (need review + creation) — shared by
+// the auto-attach side effect and the draft-card rendering so both agree on
+// what counts as "already exists".
+function partitionSkillDrafts(
+  draftSkills: SkillDraftInput[],
+  library: Skill[],
+): { matchedIds: string[]; unmatched: SkillDraftInput[] } {
+  const matchedIds: string[] = []
+  const unmatched: SkillDraftInput[] = []
+  draftSkills.forEach((sk) => {
+    const found = library.find((s) => s.display_title.toLowerCase() === sk.display_title.toLowerCase())
+    if (found) {
+      if (!matchedIds.includes(found.id)) matchedIds.push(found.id)
+    } else {
+      unmatched.push(sk)
+    }
+  })
+  return { matchedIds, unmatched }
+}
+
 interface AgentBuilderPageProps {
   mode: 'create' | 'edit'
   agent: Agent | null
@@ -59,11 +88,15 @@ interface AgentBuilderPageProps {
     connectors: AgentConnector[]
     instructions: string
     enabledTools: string[]
-  }) => void
-  onSave?: (agent: Agent) => void
-  onDelete?: (id: string) => void
-  onRun?: (id: string) => void
-  onCreateSkill?: (input: { display_title: string; content: string }) => Promise<Skill | void>
+  }) => Promise<void>
+  onSave?: (agent: Agent) => Promise<void>
+  onDelete?: (id: string) => Promise<void>
+  onRun?: (id: string) => Promise<void>
+  onCreateSkillBundle?: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
+  onSkillVersionSaved?: (skillId: string, version: string) => void
+  // Called right after the test-run creates a real session, so the parent's
+  // session list (and "Recent sessions" here) picks it up immediately.
+  onSessionCreated?: (session: Session) => void
 }
 
 export function AgentBuilderPage({
@@ -78,7 +111,9 @@ export function AgentBuilderPage({
   onSave,
   onDelete,
   onRun,
-  onCreateSkill,
+  onCreateSkillBundle,
+  onSkillVersionSaved,
+  onSessionCreated,
 }: AgentBuilderPageProps) {
   const [name, setName] = useState(agent?.name ?? '')
   const [description, setDescription] = useState(agent?.description ?? '')
@@ -108,15 +143,28 @@ export function AgentBuilderPage({
   const [showLogs, setShowLogs] = useState(false)
   const [showSimulator, setShowSimulator] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [primaryActionPending, setPrimaryActionPending] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
   const toggleCanvasExpanded = useCallback(() => setCanvasExpanded((prev) => !prev), [])
+  const [copilotSessionId, setCopilotSessionId] = useState<string | null>(null)
+  const [reviewingSkillDraft, setReviewingSkillDraft] = useState<{
+    display_title: string
+    files: { path: string; content: string }[]
+  } | null>(null)
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null)
+  // reviewingSkillDraft/editingSkillId aren't included here — SkillEditorOverlay registers itself.
   useModalOpenSignal(showLogs || showSimulator || confirmDelete)
 
-  // Test Simulator state
+  // Test Simulator state — a real session against the saved agent, not a
+  // fake canned reply.
   const [simPrompt, setSimPrompt] = useState('')
   const [simRunning, setSimRunning] = useState(false)
   const [simSteps, setSimSteps] = useState<Array<{ step: string; status: 'done' | 'active' | 'pending'; detail?: string }>>([])
   const [simOutput, setSimOutput] = useState('')
+  const [simSuccess, setSimSuccess] = useState<boolean | null>(null)
+  const [simError, setSimError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!canvasExpanded) return
@@ -147,16 +195,36 @@ export function AgentBuilderPage({
     JSON.stringify(connectors) !== JSON.stringify(agent?.connectors ?? []) ||
     JSON.stringify([...enabledTools].sort()) !== JSON.stringify([...(agent?.enabledTools ?? [])].sort())
 
-  // Creates a brand-new capability for real (not just a canvas placeholder)
-  // and attaches it once it exists, so it persists and can be reused like any
-  // other library capability.
-  function createAndAttachSkill(displayTitle: string, content: string) {
-    if (!onCreateSkill) return
-    onCreateSkill({ display_title: displayTitle, content }).then((created) => {
-      if (created) {
-        setAttachedSkillRefs((prev) => (prev.some((s) => s.id === created.id) ? prev : [...prev, { id: created.id, version: null }]))
-      }
-    })
+  // Creates a drafted capability for real once the user confirms it in the
+  // review popup, and attaches it to the canvas — the "auto drag-and-drop"
+  // step — the same way a manual Attach does.
+  async function createFromDraftAndAttach(input: { display_title: string | null; files: { path: string; content: string }[] }) {
+    if (!onCreateSkillBundle) return
+    const created = await onCreateSkillBundle(input)
+    if (created) {
+      setAttachedSkillRefs((prev) => (prev.some((s) => s.id === created.id) ? prev : [...prev, { id: created.id, version: null }]))
+    }
+    return created
+  }
+
+  function normalizeStandaloneSkillDraft(draft: {
+    display_title?: string
+    skill_md_content?: string
+    files?: { path: string; content: string }[]
+  }): { display_title: string; files: { path: string; content: string }[] } | null {
+    const displayTitle = draft.display_title || 'New capability'
+    if (Array.isArray(draft.files) && draft.files.length > 0) {
+      return { display_title: displayTitle, files: draft.files }
+    }
+    if (draft.skill_md_content != null) {
+      // Give it a real top-level directory (matching the API's own template
+      // convention) rather than a bare "SKILL.md" — useSkillDraft derives the
+      // "Add file" path prefix from the first file's directory, and a flat
+      // path makes that prefix nonsensical.
+      const slug = displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'new-capability'
+      return { display_title: displayTitle, files: [{ path: `${slug}/SKILL.md`, content: draft.skill_md_content }] }
+    }
+    return null
   }
 
   function handlePackageDraft(
@@ -167,7 +235,7 @@ export function AgentBuilderPage({
       system_prompt?: string
       enabled_tools?: string[]
       mcp_servers?: AgentConnector[]
-      skills?: { display_title: string; files?: { path: string; content: string }[] }[]
+      skills?: SkillDraftInput[]
       display_title?: string
       skill_md_content?: string
       files?: { path: string; content: string }[]
@@ -177,18 +245,14 @@ export function AgentBuilderPage({
     // The canvas can receive more than one kind of draft: a full agent
     // package (propose_agent_package), or — when the user's message is just
     // "create a capability for X" rather than a whole agent — a standalone
-    // capability draft (propose_skill). Since this page always has a canvas,
-    // treat the latter the same way an embedded (unmatched) skill is
-    // handled: create it for real and attach it, rather than silently
-    // dropping it because it doesn't match the agent-package shape.
+    // capability draft (propose_skill). Either way, a genuinely new
+    // capability is never auto-created — it surfaces as a review card in the
+    // chat (see CopilotChatPanel's renderDraft below) so the user reviews it
+    // before it's actually created and attached.
     const isStandaloneSkillDraft =
       action === 'propose_skill' ||
       (action == null && draft.name == null && draft.system_prompt == null && (draft.skill_md_content != null || Array.isArray(draft.files)))
-    if (isStandaloneSkillDraft) {
-      const content = draft.skill_md_content ?? draft.files?.[0]?.content
-      if (content) createAndAttachSkill(draft.display_title || 'New capability', content)
-      return
-    }
+    if (isStandaloneSkillDraft) return
 
     if (draft.name) setName(draft.name)
     if (draft.description != null) setDescription(draft.description)
@@ -206,18 +270,7 @@ export function AgentBuilderPage({
       })
     }
     if (Array.isArray(draft.skills)) {
-      const matchedIds: string[] = []
-      const unmatched: { display_title: string; files?: { path: string; content: string }[] }[] = []
-      draft.skills.forEach((sk) => {
-        const found = skills.find(
-          (s) => s.display_title.toLowerCase() === sk.display_title.toLowerCase()
-        )
-        if (found) {
-          if (!matchedIds.includes(found.id)) matchedIds.push(found.id)
-        } else {
-          unmatched.push(sk)
-        }
-      })
+      const { matchedIds } = partitionSkillDrafts(draft.skills, skills)
       if (matchedIds.length > 0) {
         setAttachedSkillRefs((prev) => {
           const existing = new Set(prev.map((s) => s.id))
@@ -225,13 +278,9 @@ export function AgentBuilderPage({
           return [...prev, ...additions]
         })
       }
-      // Skills the copilot proposed that aren't in the library yet are brand-new
-      // capabilities — create them for real (not just a canvas placeholder) so
-      // they persist and can be attached like any other capability.
-      unmatched.forEach((sk) => {
-        const content = sk.files?.[0]?.content
-        if (content) createAndAttachSkill(sk.display_title, content)
-      })
+      // Skills the copilot proposed that aren't in the library yet surface as
+      // review cards (via CopilotChatPanel's renderDraft below) rather than
+      // being auto-created here.
     }
   }
 
@@ -295,107 +344,144 @@ export function AgentBuilderPage({
     setShowCustomConnectorForm(false)
   }
 
-  function handlePrimaryAction() {
+  async function handlePrimaryAction() {
     if (mode === 'create') {
       if (!name.trim()) {
         setNameError('Agent name is required')
         return
       }
-      onCreate({
-        name: name.trim(),
-        description: description.trim(),
-        model: model.trim(),
-        skills: attachedSkillRefs,
-        connectors,
-        instructions,
-        enabledTools,
-      })
+      setPrimaryActionPending(true)
+      try {
+        await onCreate({
+          name: name.trim(),
+          description: description.trim(),
+          model: model.trim(),
+          skills: attachedSkillRefs,
+          connectors,
+          instructions,
+          enabledTools,
+        })
+      } finally {
+        setPrimaryActionPending(false)
+      }
       return
     }
-    if (agent) onSave?.({ ...agent, instructions, skills: attachedSkillRefs, connectors, enabledTools })
+    if (!agent) return
+    setPrimaryActionPending(true)
+    try {
+      await onSave?.({ ...agent, instructions, skills: attachedSkillRefs, connectors, enabledTools })
+    } finally {
+      setPrimaryActionPending(false)
+    }
+  }
+
+  async function handleRunClick() {
+    if (!agent) return
+    setRunning(true)
+    try {
+      await onRun?.(agent.id)
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  async function handleConfirmedDelete() {
+    if (!agent) return
+    setDeleting(true)
+    try {
+      await onDelete?.(agent.id)
+    } finally {
+      setDeleting(false)
+      setConfirmDelete(false)
+    }
   }
 
   function handleStartSimulation() {
     setShowSimulator(true)
-    if (simSteps.length === 0) {
+    setSimSuccess(null)
+    setSimError(null)
+    if (!simPrompt.trim()) {
       setSimPrompt('Handle a customer inquiry and query data.')
     }
   }
 
+  // A real test run: creates an actual session against the saved agent,
+  // sends the prompt, and reports whether the agent genuinely responded.
   async function runSimulation() {
     if (!simPrompt.trim() || simRunning) return
+    if (mode !== 'edit' || !agent) {
+      setSimSuccess(false)
+      setSimError('Save the agent first — a test run needs a real, saved agent to create a session against.')
+      return
+    }
+
     setSimRunning(true)
     setSimOutput('')
+    setSimSuccess(null)
+    setSimError(null)
     setSimSteps([
-      { step: 'Ingesting prompt and understanding request', status: 'active' },
-      { step: `Routing to model (${model})`, status: 'pending' },
-      { step: `Applying ${attachedSkillIds.length} attached capabilities`, status: 'pending' },
-      { step: `Evaluating ${connectors.length} connectors`, status: 'pending' },
-      { step: 'Generating assistant response', status: 'pending' },
+      { step: 'Starting a test session', status: 'active' },
+      { step: 'Sending your test message', status: 'pending' },
+      { step: 'Waiting for the agent to respond', status: 'pending' },
     ])
 
-    await new Promise((r) => setTimeout(r, 600))
-    setSimSteps((prev) => [
-      { ...prev[0], status: 'done', detail: 'Intent parsed' },
-      { ...prev[1], status: 'active' },
-      prev[2],
-      prev[3],
-      prev[4],
-    ])
+    try {
+      const session = await api.sessions.create({ agent_id: agent.id })
+      onSessionCreated?.({ id: session.id, status: session.status, started_at: session.created_at })
+      setSimSteps((prev) => [
+        { ...prev[0], status: 'done', detail: session.id },
+        { ...prev[1], status: 'active' },
+        prev[2],
+      ])
 
-    await new Promise((r) => setTimeout(r, 700))
-    setSimSteps((prev) => [
-      prev[0],
-      { ...prev[1], status: 'done', detail: `${model} active` },
-      { ...prev[2], status: 'active' },
-      prev[3],
-      prev[4],
-    ])
+      let sawText = false
+      await api.sessions.streamSession(session.id, simPrompt, {
+        onEvent: (evt) => {
+          if (evt.role === 'agent' && evt.kind === 'message' && evt.text) {
+            if (!sawText) {
+              setSimSteps((prev) => [prev[0], { ...prev[1], status: 'done' }, { ...prev[2], status: 'active' }])
+            }
+            sawText = true
+            setSimOutput((prev) => (prev ? `${prev}\n\n${evt.text}` : evt.text!))
+          }
+        },
+      })
 
-    await new Promise((r) => setTimeout(r, 800))
-    setSimSteps((prev) => [
-      prev[0],
-      prev[1],
-      { ...prev[2], status: 'done', detail: `${attachedSkills.map((s) => s.display_title).join(', ') || 'Standard instructions'}` },
-      { ...prev[3], status: 'active' },
-      prev[4],
-    ])
+      // The live stream only pushes *new* events from the moment it
+      // connects — a fast reply can finish before the connection opens, in
+      // which case the stream sees nothing even though the run genuinely
+      // succeeded. The full event history is the authoritative source for
+      // the final verdict; the stream above is just for live progress.
+      const history = await api.sessions.events(session.id)
+      const replies = history.events.filter((e) => e.role === 'agent' && e.kind === 'message' && e.text)
+      const errorEvent = history.events.find((e) => e.kind === 'error' || e.is_error)
 
-    await new Promise((r) => setTimeout(r, 600))
-    setSimSteps((prev) => [
-      prev[0],
-      prev[1],
-      prev[2],
-      { ...prev[3], status: 'done', detail: connectors.length > 0 ? `${connectors.map((c) => c.name).join(', ')} connected` : 'Ready' },
-      { ...prev[4], status: 'active' },
-    ])
+      if (!sawText && replies.length > 0) {
+        setSimOutput(replies.map((e) => e.text).join('\n\n'))
+      }
 
-    await new Promise((r) => setTimeout(r, 400))
-    const fullText = `### Agent Response — ${name || 'Agent'}
+      setSimSteps((prev) => [
+        prev[0],
+        { ...prev[1], status: 'done' },
+        { ...prev[2], status: 'done', detail: errorEvent ? 'Failed' : replies.length > 0 ? 'Responded' : 'No response' },
+      ])
 
-I have processed your request based on the configured instructions and attached capabilities.
-
-**Status:** Ready  
-**Model:** ${model}  
-**Attached capabilities:** ${attachedSkills.length > 0 ? attachedSkills.map(s => s.display_title).join(', ') : 'None'}
-
-Execution finished successfully.`
-
-    let current = ''
-    for (let i = 0; i < fullText.length; i += 4) {
-      current = fullText.slice(0, i + 4)
-      setSimOutput(current)
-      await new Promise((r) => setTimeout(r, 18))
+      if (errorEvent) {
+        setSimSuccess(false)
+        setSimError(typeof errorEvent.error === 'string' ? errorEvent.error : 'The agent reported an error.')
+      } else if (replies.length > 0) {
+        setSimSuccess(true)
+      } else {
+        setSimSuccess(false)
+        setSimError('The session finished without the agent sending a reply.')
+      }
+    } catch (err) {
+      setSimSuccess(false)
+      setSimError(err instanceof ApiError ? err.message : 'Failed to run the test session.')
+      setSimSteps((prev) => prev.map((s) => (s.status !== 'done' ? { ...s, status: 'done', detail: 'Failed' } : s)))
+    } finally {
+      setSimRunning(false)
     }
-    setSimOutput(fullText)
-    setSimSteps((prev) => [
-      prev[0],
-      prev[1],
-      prev[2],
-      prev[3],
-      { ...prev[4], status: 'done', detail: 'Completed' },
-    ])
-    setSimRunning(false)
   }
 
   const attachedSkills = useMemo(
@@ -632,7 +718,8 @@ Execution finished successfully.`
                   type="button"
                   className="btn btn-secondary"
                   onClick={handleStartSimulation}
-                  title="Test agent run"
+                  disabled={mode === 'create'}
+                  title={mode === 'create' ? 'Save the agent first to test it' : 'Test agent run'}
                 >
                   <PlayIcon size="xs" />
                   <span>Test run</span>
@@ -643,16 +730,16 @@ Execution finished successfully.`
                     <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
                       View logs
                     </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => onRun?.(agent.id)}>
-                      Run
+                    <button type="button" className="btn btn-secondary" disabled={running} onClick={handleRunClick}>
+                      {running ? 'Running…' : 'Run'}
                     </button>
                     <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
                       Delete
                     </button>
                   </>
                 )}
-                <button type="button" className="btn btn-primary" disabled={!isDirty} onClick={handlePrimaryAction}>
-                  {mode === 'create' ? 'Create agent' : 'Save changes'}
+                <button type="button" className="btn btn-primary" disabled={!isDirty || primaryActionPending} onClick={handlePrimaryAction}>
+                  {primaryActionPending ? (mode === 'create' ? 'Creating…' : 'Saving…') : mode === 'create' ? 'Create agent' : 'Save changes'}
                 </button>
               </div>
             </div>
@@ -684,6 +771,7 @@ Execution finished successfully.`
             onDropSkill={attachSkill}
             onDropConnector={addConnector}
             onSetSkillVersion={setSkillVersion}
+            onOpenSkill={setEditingSkillId}
           />
         </section>
 
@@ -696,6 +784,7 @@ Execution finished successfully.`
           draftBubbleText="configured name, instructions, capabilities, and actions into the builder. Review or customize whenever you like!"
           getContext={getBuildContext}
           onDraft={handlePackageDraft}
+          onSessionReady={setCopilotSessionId}
           renderExtraToolUse={(event, index) => {
             if (event.kind === 'tool_use' && event.name === 'attach_skill') {
               const skillId = (event.input?.skill_id as string) ?? ''
@@ -742,8 +831,72 @@ Execution finished successfully.`
             }
             return null
           }}
+          renderDraft={(input, action, index) => {
+            if (action === 'propose_skill') {
+              const normalized = normalizeStandaloneSkillDraft(input)
+              if (!normalized) return null
+              return (
+                <SkillDraftCard
+                  key={index}
+                  title={normalized.display_title}
+                  fileCount={normalized.files.length}
+                  onClick={() => setReviewingSkillDraft(normalized)}
+                />
+              )
+            }
+            if (action === 'propose_agent_package' && Array.isArray(input.skills)) {
+              const { unmatched } = partitionSkillDrafts(input.skills, skills)
+              if (unmatched.length === 0) return null
+              return (
+                <>
+                  <div
+                    key={`${index}-bubble`}
+                    className="builder-chat-bubble assistant"
+                    style={{
+                      background: 'rgba(56, 189, 248, 0.1)',
+                      border: '1px solid rgba(56, 189, 248, 0.25)',
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    ✨ <strong>Drafted & Auto-filled</strong> — configured name, instructions, capabilities, and actions
+                    into the builder. Review or customize whenever you like!
+                  </div>
+                  {unmatched.map((sk, skIndex) => (
+                    <SkillDraftCard
+                      key={`${index}-skill-${skIndex}`}
+                      title={sk.display_title}
+                      fileCount={sk.files?.length ?? 0}
+                      onClick={() => setReviewingSkillDraft({ display_title: sk.display_title, files: sk.files ?? [] })}
+                    />
+                  ))}
+                </>
+              )
+            }
+            return null
+          }}
         />
       </div>
+
+      {reviewingSkillDraft && (
+        <SkillEditorOverlay
+          mode="create"
+          skill={null}
+          initialDraft={reviewingSkillDraft}
+          onClose={() => setReviewingSkillDraft(null)}
+          onCreate={createFromDraftAndAttach}
+          onVersionSaved={() => {}}
+        />
+      )}
+
+      {editingSkillId && (
+        <SkillEditorOverlay
+          mode="edit"
+          skill={skills.find((s) => s.id === editingSkillId) ?? null}
+          onClose={() => setEditingSkillId(null)}
+          onVersionSaved={(skillId, version) => onSkillVersionSaved?.(skillId, version)}
+        />
+      )}
 
       {/* FULL PAGE BOTTOM ROW: 2 equal-sized columns across full page width */}
       <div className="builder-bottom-grid">
@@ -764,14 +917,24 @@ Execution finished successfully.`
           <div className="panel-header">
             <h2>Recent sessions</h2>
           </div>
-          {sessions.length === 0 ? (
+          {sessions.length === 0 && !copilotSessionId ? (
             <EmptyState message="No sessions yet." />
           ) : (
             <ul className="mini-list">
+              {copilotSessionId && (
+                <li className="mini-list-item">
+                  <div>
+                    <div className="mini-list-title mono">{copilotSessionId}</div>
+                    <span className="mini-list-sub">Copilot drafting session</span>
+                  </div>
+                  <Badge label="Active" tone="warning" />
+                </li>
+              )}
               {sessions.map((session) => (
                 <li key={session.id} className="mini-list-item">
                   <div>
                     <div className="mini-list-title mono">{session.id}</div>
+                    <span className="mini-list-sub">Run · {formatRelativeTime(session.started_at)}</span>
                   </div>
                   <Badge
                     label={session.status}
@@ -876,31 +1039,35 @@ Execution finished successfully.`
                   <pre className="sim-output-text">{simOutput}</pre>
                 </div>
               )}
+
+              {simSuccess === true && (
+                <div className="sim-result-banner sim-result-success">
+                  <CheckIcon size="sm" /> Test run success — the agent responded.
+                </div>
+              )}
+              {simSuccess === false && (
+                <div className="sim-result-banner sim-result-failure">
+                  Test run failed{simError ? `: ${simError}` : '.'}
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {confirmDelete && agent && (
-        <div className="modal-overlay" onClick={() => setConfirmDelete(false)}>
+        <div className="modal-overlay" onClick={() => !deleting && setConfirmDelete(false)}>
           <div className="modal modal-small" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>Delete this agent?</h2>
             </div>
             <p>This action can't be undone.</p>
             <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+              <button type="button" className="btn btn-secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>
                 Cancel
               </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => {
-                  onDelete?.(agent.id)
-                  setConfirmDelete(false)
-                }}
-              >
-                Delete
+              <button type="button" className="btn btn-danger" disabled={deleting} onClick={handleConfirmedDelete}>
+                {deleting ? 'Deleting…' : 'Delete'}
               </button>
             </div>
           </div>
@@ -954,6 +1121,7 @@ interface BuilderCanvasProps {
   onDropSkill: (skillId: string) => void
   onDropConnector: (connector: AgentConnector) => void
   onSetSkillVersion: (skillId: string, version: string | null) => void
+  onOpenSkill: (skillId: string) => void
 }
 
 function laneY(index: number, count: number): number {
@@ -978,6 +1146,7 @@ const BuilderCanvas = memo(function BuilderCanvas({
   onDropSkill,
   onDropConnector,
   onSetSkillVersion,
+  onOpenSkill,
 }: BuilderCanvasProps) {
   const [dragOver, setDragOver] = useState(false)
   const [zoom, setZoom] = useState(1)
@@ -985,6 +1154,10 @@ const BuilderCanvas = memo(function BuilderCanvas({
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
   const [versionOptions, setVersionOptions] = useState<Record<string, SkillVersion[]>>({})
   const viewportRef = useRef<HTMLDivElement>(null)
+  // Distinguishes "dragged to reposition" from "clicked to open" — a native
+  // click still fires on mouseup after a drag, so without this a rearrange
+  // would also pop the edit overlay open.
+  const suppressNextClickRef = useRef(false)
 
   // Lazily fetch each attached capability's version history the first time it
   // lands on the canvas, so the version picker has real options to offer.
@@ -1052,6 +1225,7 @@ const BuilderCanvas = memo(function BuilderCanvas({
     return (event: React.MouseEvent) => {
       if ((event.target as HTMLElement).closest('.builder-node-remove')) return
       event.preventDefault()
+      suppressNextClickRef.current = false
       const origin = resolvePosition(key, defaultX, defaultY)
       const startX = event.clientX
       const startY = event.clientY
@@ -1074,6 +1248,9 @@ const BuilderCanvas = memo(function BuilderCanvas({
       }
 
       function handleMove(moveEvent: MouseEvent) {
+        if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 4) {
+          suppressNextClickRef.current = true
+        }
         const rect = viewportRef.current?.getBoundingClientRect()
         if (!rect) return
         const dx = ((moveEvent.clientX - startX) / rect.width) * 100
@@ -1253,11 +1430,24 @@ const BuilderCanvas = memo(function BuilderCanvas({
                 className={`builder-node builder-node-skill${draggingKey === skill.id ? ' dragging' : ''}`}
                 style={{ left: `${x}%`, top: `${y}%`, zIndex: draggingKey === skill.id ? 5 : undefined }}
                 onMouseDown={startNodeDrag(skill.id, x, y)}
+                onClick={() => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false
+                    return
+                  }
+                  onOpenSkill(skill.id)
+                }}
+                role="button"
+                tabIndex={0}
+                title={`Open ${skill.display_title}`}
               >
                 <button
                   type="button"
                   className="builder-node-remove"
-                  onClick={() => onRemoveSkill(skill.id)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRemoveSkill(skill.id)
+                  }}
                   aria-label={`Detach ${skill.display_title}`}
                 >
                   ×

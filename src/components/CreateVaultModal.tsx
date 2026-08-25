@@ -3,20 +3,27 @@ import { Modal } from './Modal'
 
 interface CreateVaultModalProps {
   onClose: () => void
-  onCreate: (input: { name: string }) => void
+  onCreate: (input: { name: string }) => Promise<void>
 }
 
 export function CreateVaultModal({ onClose, onCreate }: CreateVaultModalProps) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) {
       setError('Credential store name is required')
       return
     }
-    onCreate({ name: name.trim() })
+    setSubmitting(true)
+    try {
+      await onCreate({ name: name.trim() })
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -39,11 +46,11 @@ export function CreateVaultModal({ onClose, onCreate }: CreateVaultModalProps) {
         {error && <p className="field-error">{error}</p>}
 
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary">
-            Create credential store
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Creating…' : 'Create credential store'}
           </button>
         </div>
       </form>

@@ -27,7 +27,9 @@ interface DashboardPageProps {
     connectors: AgentConnector[]
     instructions: string
     enabledTools: string[]
-  }) => void
+  }) => Promise<void>
+  onCreateSkillBundle?: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
+  onSkillVersionSaved?: (skillId: string, version: string) => void
   onOpenAgent: (id: string) => void
   onViewAllAgents: () => void
 }
@@ -39,6 +41,8 @@ export function DashboardPage({
   vaults,
   toolOptions,
   onCreateAgent,
+  onCreateSkillBundle,
+  onSkillVersionSaved,
   onOpenAgent,
   onViewAllAgents,
 }: DashboardPageProps) {
@@ -132,6 +136,8 @@ export function DashboardPage({
         sessions={[]}
         embedded
         onCreate={onCreateAgent}
+        onCreateSkillBundle={onCreateSkillBundle}
+        onSkillVersionSaved={onSkillVersionSaved}
       />
 
       <div className="section-head">

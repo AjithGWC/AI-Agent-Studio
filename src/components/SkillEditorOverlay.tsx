@@ -9,8 +9,12 @@ import { CopilotChatPanel } from './CopilotChatPanel'
 interface SkillEditorOverlayProps {
   mode: 'create' | 'edit'
   skill: Skill | null
+  // Pre-seeds create mode with already-drafted content (e.g. from a copilot
+  // draft card) instead of fetching the blank template.
+  initialDraft?: { display_title: string; files: { path: string; content: string }[] }
   onClose: () => void
-  onCreate: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
+  // Only needed in create mode — omit when opening an existing skill for edit.
+  onCreate?: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
   onVersionSaved: (skillId: string, version: string) => void
 }
 
@@ -18,9 +22,9 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-export function SkillEditorOverlay({ mode, skill, onClose, onCreate, onVersionSaved }: SkillEditorOverlayProps) {
+export function SkillEditorOverlay({ mode, skill, initialDraft, onClose, onCreate, onVersionSaved }: SkillEditorOverlayProps) {
   useModalOpenSignal(true)
-  const [displayTitle, setDisplayTitle] = useState('')
+  const [displayTitle, setDisplayTitle] = useState(initialDraft?.display_title ?? '')
   const [versions, setVersions] = useState<SkillVersion[] | null>(null)
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
   const [baseFiles, setBaseFiles] = useState<SkillFile[] | null>(null)
@@ -43,6 +47,13 @@ export function SkillEditorOverlay({ mode, skill, onClose, onCreate, onVersionSa
     setModifying(false)
 
     if (mode === 'create') {
+      if (initialDraft) {
+        const files: SkillFile[] = initialDraft.files.map((f) => ({ path: f.path, is_binary: false, size: f.content.length, content: f.content }))
+        setDisplayTitle(initialDraft.display_title)
+        setBaseFiles(files)
+        draft.setSelectedPath(files[0]?.path ?? null)
+        return
+      }
       api.skills
         .template()
         .then((res) => {
@@ -108,6 +119,7 @@ export function SkillEditorOverlay({ mode, skill, onClose, onCreate, onVersionSa
   }
 
   async function handleCreateClick() {
+    if (!onCreate) return
     setSaving(true)
     setSaveError(null)
     const created = await onCreate({ display_title: displayTitle || null, files: draft.buildFinalFiles() })

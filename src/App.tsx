@@ -176,8 +176,16 @@ function Workspace() {
     }
   }
 
-  async function createSkill(input: { display_title: string; content: string }): Promise<Skill | void> {
-    return createSkillBundle({ display_title: input.display_title, files: [{ path: 'SKILL.md', content: input.content }] })
+  // The test-run session is created directly inside AgentBuilderPage (it
+  // needs to stream the response there), so it reports back the session it
+  // made rather than App.tsx creating one itself — record it against
+  // whichever agent is currently open.
+  function recordTestRunSession(session: Session) {
+    if (!selectedAgentId) return
+    setAgentSessions((prev) => ({
+      ...prev,
+      [selectedAgentId]: [session, ...(prev[selectedAgentId] ?? [])],
+    }))
   }
 
   async function createSkillBundle(input: {
@@ -301,6 +309,8 @@ function Workspace() {
                 vaults={vaults}
                 toolOptions={toolOptions}
                 onCreateAgent={createAgent}
+                onCreateSkillBundle={createSkillBundle}
+                onSkillVersionSaved={recordSkillVersionSaved}
                 onOpenAgent={openAgent}
                 onViewAllAgents={() => setView('agents')}
               />
@@ -320,7 +330,9 @@ function Workspace() {
                 onSave={saveAgent}
                 onDelete={deleteAgent}
                 onRun={runAgent}
-                onCreateSkill={createSkill}
+                onCreateSkillBundle={createSkillBundle}
+                onSkillVersionSaved={recordSkillVersionSaved}
+                onSessionCreated={recordTestRunSession}
               />
             )}
 

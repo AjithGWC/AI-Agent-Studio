@@ -123,8 +123,10 @@
 
   --danger: #e11d48;
   --danger-bg: rgba(225, 29, 72, 0.1);
+  --danger-border: rgba(225, 29, 72, 0.35);
   --positive: #059669;
   --positive-bg: rgba(5, 150, 105, 0.1);
+  --positive-border: rgba(5, 150, 105, 0.35);
   --warning: #d97706;
   --warning-bg: rgba(217, 119, 6, 0.1);
   --warning-border: rgba(217, 119, 6, 0.35);

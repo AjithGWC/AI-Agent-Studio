@@ -10,21 +10,37 @@ import {
 
 interface FilesPageProps {
   files: FileAsset[]
-  onUpload: (input: { file: File }) => void
-  onDelete: (id: string) => void
+  onUpload: (input: { file: File }) => Promise<void>
+  onDelete: (id: string) => Promise<void>
 }
 
 export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [viewingFile, setViewingFile] = useState<FileAsset | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   useModalOpenSignal(viewingFile != null)
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file) return
-    onUpload({ file })
     event.target.value = ''
+    setUploading(true)
+    try {
+      await onUpload({ file })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeletingId(id)
+    try {
+      await onDelete(id)
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const filteredFiles = useMemo(() => {
@@ -42,10 +58,10 @@ export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
           <h1>Files</h1>
           <p className="page-subtitle">Project files and content assets available to your agents.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>
-          Upload
+        <button type="button" className="btn btn-primary" disabled={uploading} onClick={() => inputRef.current?.click()}>
+          {uploading ? 'Uploading…' : 'Upload'}
         </button>
-        <input ref={inputRef} type="file" hidden onChange={handleFileChange} />
+        <input ref={inputRef} type="file" hidden disabled={uploading} onChange={handleFileChange} />
       </div>
 
       <div className="filter-search-toolbar">
@@ -97,8 +113,13 @@ export function FilesPage({ files, onUpload, onDelete }: FilesPageProps) {
                     <button type="button" className="link-btn" onClick={() => setViewingFile(file)}>
                       View
                     </button>
-                    <button type="button" className="link-btn link-btn-danger" onClick={() => onDelete(file.id)}>
-                      Delete
+                    <button
+                      type="button"
+                      className="link-btn link-btn-danger"
+                      disabled={deletingId === file.id}
+                      onClick={() => handleDelete(file.id)}
+                    >
+                      {deletingId === file.id ? 'Deleting…' : 'Delete'}
                     </button>
                   </td>
                 </tr>

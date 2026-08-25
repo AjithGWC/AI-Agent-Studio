@@ -12,13 +12,23 @@ interface SkillsPageProps {
   skills: Skill[]
   onCreate: (input: { display_title: string | null; files: { path: string; content: string }[] }) => Promise<Skill | void>
   onVersionSaved: (skillId: string, version: string) => void
-  onDelete: (id: string) => void
+  onDelete: (id: string) => Promise<void>
 }
 
 export function SkillsPage({ skills, onCreate, onVersionSaved, onDelete }: SkillsPageProps) {
   // 'new' opens the overlay in create mode; a skill id opens it in edit mode.
   const [editorTarget, setEditorTarget] = useState<'new' | string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  async function handleDelete(id: string) {
+    setDeletingId(id)
+    try {
+      await onDelete(id)
+    } finally {
+      setDeletingId(null)
+    }
+  }
   const editingSkill = editorTarget && editorTarget !== 'new' ? skills.find((s) => s.id === editorTarget) ?? null : null
 
   const filteredSkills = useMemo(() => {
@@ -97,12 +107,13 @@ export function SkillsPage({ skills, onCreate, onVersionSaved, onDelete }: Skill
                 <button
                   type="button"
                   className="link-btn link-btn-danger"
+                  disabled={deletingId === skill.id}
                   onClick={(e) => {
                     e.stopPropagation()
-                    onDelete(skill.id)
+                    handleDelete(skill.id)
                   }}
                 >
-                  Delete
+                  {deletingId === skill.id ? 'Deleting…' : 'Delete'}
                 </button>
               </div>
             </div>
