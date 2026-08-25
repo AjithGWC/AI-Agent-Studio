@@ -1,23 +1,22 @@
 ﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Agent, AgentConnector, AttachedSkill, Session, Skill, SkillVersion } from '../types'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import { formatRelativeTime } from '../utils/time'
 import { useModalOpenSignal } from '../context/ModalVisibilityContext'
 import { Badge, statusTone } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { CopilotChatPanel } from '../components/CopilotChatPanel'
+import type { CopilotSessionApi } from '../components/CopilotChatPanel'
 import { SkillEditorOverlay } from '../components/SkillEditorOverlay'
 import { SkillDraftCard } from '../components/SkillDraftCard'
 import {
   BrainIcon,
-  CheckIcon,
   ChevronLeftIcon,
   CollapseIcon,
   ExpandIcon,
   PlayIcon,
   PlugIcon,
-  RefreshIcon,
   SkillsIcon,
   ZoomInIcon,
   ZoomOutIcon,
@@ -110,7 +109,7 @@ export function AgentBuilderPage({
   onCreate,
   onSave,
   onDelete,
-  onRun,
+  // onRun,
   onCreateSkillBundle,
   onSkillVersionSaved,
   onSessionCreated,
@@ -144,7 +143,7 @@ export function AgentBuilderPage({
   const [showSimulator, setShowSimulator] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [primaryActionPending, setPrimaryActionPending] = useState(false)
-  const [running, setRunning] = useState(false)
+  // const [running, setRunning] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
   const toggleCanvasExpanded = useCallback(() => setCanvasExpanded((prev) => !prev), [])
@@ -156,15 +155,6 @@ export function AgentBuilderPage({
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null)
   // reviewingSkillDraft/editingSkillId aren't included here — SkillEditorOverlay registers itself.
   useModalOpenSignal(showLogs || showSimulator || confirmDelete)
-
-  // Test Simulator state — a real session against the saved agent, not a
-  // fake canned reply.
-  const [simPrompt, setSimPrompt] = useState('')
-  const [simRunning, setSimRunning] = useState(false)
-  const [simSteps, setSimSteps] = useState<Array<{ step: string; status: 'done' | 'active' | 'pending'; detail?: string }>>([])
-  const [simOutput, setSimOutput] = useState('')
-  const [simSuccess, setSimSuccess] = useState<boolean | null>(null)
-  const [simError, setSimError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!canvasExpanded) return
@@ -375,15 +365,15 @@ export function AgentBuilderPage({
     }
   }
 
-  async function handleRunClick() {
-    if (!agent) return
-    setRunning(true)
-    try {
-      await onRun?.(agent.id)
-    } finally {
-      setRunning(false)
-    }
-  }
+  // async function handleRunClick() {
+  //   if (!agent) return
+  //   setRunning(true)
+  //   try {
+  //     await onRun?.(agent.id)
+  //   } finally {
+  //     setRunning(false)
+  //   }
+  // }
 
   async function handleConfirmedDelete() {
     if (!agent) return
@@ -398,91 +388,24 @@ export function AgentBuilderPage({
 
   function handleStartSimulation() {
     setShowSimulator(true)
-    setSimSuccess(null)
-    setSimError(null)
-    if (!simPrompt.trim()) {
-      setSimPrompt('Handle a customer inquiry and query data.')
-    }
   }
 
-  // A real test run: creates an actual session against the saved agent,
-  // sends the prompt, and reports whether the agent genuinely responded.
-  async function runSimulation() {
-    if (!simPrompt.trim() || simRunning) return
-    if (mode !== 'edit' || !agent) {
-      setSimSuccess(false)
-      setSimError('Save the agent first — a test run needs a real, saved agent to create a session against.')
-      return
+  // Points the shared copilot chat UI at a real session against this saved
+  // agent instead of the drafting copilot — lets the user have a genuine
+  // multi-turn conversation to test it, rather than a single canned prompt.
+  const testRunSessionApi = useMemo<CopilotSessionApi | null>(() => {
+    if (!agent) return null
+    const agentId = agent.id
+    return {
+      createSession: async () => {
+        const session = await api.sessions.create({ agent_id: agentId })
+        onSessionCreated?.({ id: session.id, status: session.status, started_at: session.created_at })
+        return { id: session.id, status: session.status }
+      },
+      streamSession: api.sessions.streamSession,
     }
-
-    setSimRunning(true)
-    setSimOutput('')
-    setSimSuccess(null)
-    setSimError(null)
-    setSimSteps([
-      { step: 'Starting a test session', status: 'active' },
-      { step: 'Sending your test message', status: 'pending' },
-      { step: 'Waiting for the agent to respond', status: 'pending' },
-    ])
-
-    try {
-      const session = await api.sessions.create({ agent_id: agent.id })
-      onSessionCreated?.({ id: session.id, status: session.status, started_at: session.created_at })
-      setSimSteps((prev) => [
-        { ...prev[0], status: 'done', detail: session.id },
-        { ...prev[1], status: 'active' },
-        prev[2],
-      ])
-
-      let sawText = false
-      await api.sessions.streamSession(session.id, simPrompt, {
-        onEvent: (evt) => {
-          if (evt.role === 'agent' && evt.kind === 'message' && evt.text) {
-            if (!sawText) {
-              setSimSteps((prev) => [prev[0], { ...prev[1], status: 'done' }, { ...prev[2], status: 'active' }])
-            }
-            sawText = true
-            setSimOutput((prev) => (prev ? `${prev}\n\n${evt.text}` : evt.text!))
-          }
-        },
-      })
-
-      // The live stream only pushes *new* events from the moment it
-      // connects — a fast reply can finish before the connection opens, in
-      // which case the stream sees nothing even though the run genuinely
-      // succeeded. The full event history is the authoritative source for
-      // the final verdict; the stream above is just for live progress.
-      const history = await api.sessions.events(session.id)
-      const replies = history.events.filter((e) => e.role === 'agent' && e.kind === 'message' && e.text)
-      const errorEvent = history.events.find((e) => e.kind === 'error' || e.is_error)
-
-      if (!sawText && replies.length > 0) {
-        setSimOutput(replies.map((e) => e.text).join('\n\n'))
-      }
-
-      setSimSteps((prev) => [
-        prev[0],
-        { ...prev[1], status: 'done' },
-        { ...prev[2], status: 'done', detail: errorEvent ? 'Failed' : replies.length > 0 ? 'Responded' : 'No response' },
-      ])
-
-      if (errorEvent) {
-        setSimSuccess(false)
-        setSimError(typeof errorEvent.error === 'string' ? errorEvent.error : 'The agent reported an error.')
-      } else if (replies.length > 0) {
-        setSimSuccess(true)
-      } else {
-        setSimSuccess(false)
-        setSimError('The session finished without the agent sending a reply.')
-      }
-    } catch (err) {
-      setSimSuccess(false)
-      setSimError(err instanceof ApiError ? err.message : 'Failed to run the test session.')
-      setSimSteps((prev) => prev.map((s) => (s.status !== 'done' ? { ...s, status: 'done', detail: 'Failed' } : s)))
-    } finally {
-      setSimRunning(false)
-    }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent?.id, onSessionCreated])
 
   const attachedSkills = useMemo(
     () =>
@@ -730,9 +653,9 @@ export function AgentBuilderPage({
                     <button type="button" className="btn btn-secondary" onClick={() => setShowLogs(true)}>
                       View logs
                     </button>
-                    <button type="button" className="btn btn-secondary" disabled={running} onClick={handleRunClick}>
+                    {/* <button type="button" className="btn btn-secondary" disabled={running} onClick={handleRunClick}>
                       {running ? 'Running…' : 'Run'}
-                    </button>
+                    </button> */}
                     <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
                       Delete
                     </button>
@@ -953,9 +876,10 @@ export function AgentBuilderPage({
         </section>
       </div>
 
-      {/* Simulator Modal */}
+      {/* Test run — a real, multi-turn chat against this saved agent, using
+          the same chat UI as the drafting copilot. */}
       {showSimulator && (
-        <div className="modal-overlay" onClick={() => !simRunning && setShowSimulator(false)}>
+        <div className="modal-overlay" onClick={() => setShowSimulator(false)}>
           <div className="modal modal-large sim-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="card-title-group">
@@ -963,92 +887,29 @@ export function AgentBuilderPage({
                   <PlayIcon size="sm" />
                 </span>
                 <div>
-                  <h2>Agent test runner</h2>
-                  <p className="page-subtitle">Test instructions, capabilities, and actions in real time</p>
+                  <h2>Test run</h2>
+                  <p className="page-subtitle">Chat with {agent?.name || 'this agent'} using its real instructions and capabilities</p>
                 </div>
               </div>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => !simRunning && setShowSimulator(false)}
-                aria-label="Close"
-              >
+              <button type="button" className="modal-close" onClick={() => setShowSimulator(false)} aria-label="Close">
                 ×
               </button>
             </div>
 
             <div className="sim-modal-body">
-              <div className="sim-input-box">
-                <label className="field-label">User prompt</label>
-                <div className="sim-input-row">
-                  <input
-                    className="text-input mono"
-                    placeholder="Enter an instruction for the agent…"
-                    value={simPrompt}
-                    onChange={(e) => setSimPrompt(e.target.value)}
-                    disabled={simRunning}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !simRunning) runSimulation()
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={runSimulation}
-                    disabled={simRunning || !simPrompt.trim()}
-                  >
-                    {simRunning ? <RefreshIcon size="xs" className="spin" /> : <PlayIcon size="xs" />}
-                    <span>{simRunning ? 'Running…' : 'Run'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {simSteps.length > 0 && (
-                <div className="sim-reasoning-panel">
-                  <div className="sim-reasoning-header">
-                    <span className="mono">EXECUTION STEPS</span>
-                    <span className="sim-live-badge"><span className="dot-live" /> Live</span>
-                  </div>
-                  <div className="sim-steps-list">
-                    {simSteps.map((s, idx) => (
-                      <div key={idx} className={`sim-step-item ${s.status}`}>
-                        <span className="sim-step-icon">
-                          {s.status === 'done' ? (
-                            <CheckIcon size="xs" />
-                          ) : s.status === 'active' ? (
-                            <span className="dot-live" />
-                          ) : (
-                            <span className="step-num mono">{idx + 1}</span>
-                          )}
-                        </span>
-                        <div className="sim-step-content">
-                          <span className="sim-step-text">{s.step}</span>
-                          {s.detail && <span className="sim-step-detail mono">{s.detail}</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {simOutput && (
-                <div className="sim-output-panel">
-                  <div className="sim-output-header">
-                    <span className="mono">OUTPUT</span>
-                  </div>
-                  <pre className="sim-output-text">{simOutput}</pre>
-                </div>
-              )}
-
-              {simSuccess === true && (
-                <div className="sim-result-banner sim-result-success">
-                  <CheckIcon size="sm" /> Test run success — the agent responded.
-                </div>
-              )}
-              {simSuccess === false && (
-                <div className="sim-result-banner sim-result-failure">
-                  Test run failed{simError ? `: ${simError}` : '.'}
-                </div>
+              {testRunSessionApi ? (
+                <CopilotChatPanel
+                  key={agent?.id}
+                  title={agent?.name || 'Test run'}
+                  hint="This is a real session against the saved agent — its instructions, capabilities, and connectors all apply."
+                  placeholder="Send a message to test the agent…"
+                  emptyHint="Send a message to start testing this agent."
+                  draftBubbleText=""
+                  sessionApi={testRunSessionApi}
+                  attachScope="session"
+                />
+              ) : (
+                <EmptyState message="Save the agent first — a test run needs a real, saved agent to create a session against." />
               )}
             </div>
           </div>

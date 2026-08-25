@@ -77,6 +77,22 @@ function renderChatLine(line: string, key: number) {
   )
 }
 
+// Lets a page point this panel at a different session family (e.g. a real
+// agent-run session for "chat with this agent") instead of the drafting
+// copilot — same UI, different backend underneath.
+export interface CopilotSessionApi {
+  createSession: () => Promise<{ id: string; status?: string }>
+  streamSession: (
+    sessionId: string,
+    messageToSend: string | null,
+    callbacks: {
+      onEvent: (event: ApiSessionEventOut) => void
+      onDraft?: (event: ApiSessionEventOut) => void
+      signal?: AbortSignal
+    },
+  ) => Promise<void>
+}
+
 export interface CopilotChatPanelProps {
   title?: string
   hint: string
@@ -84,6 +100,12 @@ export interface CopilotChatPanelProps {
   emptyHint: string
   draftBubbleText: string
   getContext?: () => string | null
+  // Defaults to api.copilot — pass a different implementation (e.g. wrapping
+  // api.sessions) to reuse this same chat UI against a real agent session.
+  sessionApi?: CopilotSessionApi
+  // AttachFileMenu scope for whichever session family is in use. Defaults to
+  // 'copilot' to match the default sessionApi.
+  attachScope?: 'session' | 'copilot'
   // `action` is the drafting tool the copilot called (e.g. "propose_agent_package",
   // "propose_skill") — a page that can receive more than one kind of draft
   // (the agent builder's canvas can also get a standalone capability draft)
@@ -112,12 +134,15 @@ export function CopilotChatPanel({
   emptyHint,
   draftBubbleText,
   getContext,
+  sessionApi,
+  attachScope = 'copilot',
   onDraft,
   onActivity,
   renderExtraToolUse,
   renderDraft,
   onSessionReady,
 }: CopilotChatPanelProps) {
+  const client = sessionApi ?? api.copilot
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [events, setEvents] = useState<ApiSessionEventOut[]>([])
   const [input, setInput] = useState('')
@@ -130,7 +155,7 @@ export function CopilotChatPanel({
 
   useEffect(() => {
     let cancelled = false
-    api.copilot
+    client
       .createSession()
       .then((session) => {
         if (!cancelled) setSessionId(session.id)
@@ -141,6 +166,10 @@ export function CopilotChatPanel({
     return () => {
       cancelled = true
     }
+    // Deliberately mount-only: `client` is expected to be stable for a given
+    // panel instance, and re-running this on identity change would spawn a
+    // fresh session every render for callers that pass an inline object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -153,7 +182,7 @@ export function CopilotChatPanel({
   }, [sessionId])
 
   function handleNewConversation() {
-    api.copilot.createSession().then((session) => {
+    client.createSession().then((session) => {
       setSessionId(session.id)
       setEvents([])
       setInput('')
@@ -187,7 +216,7 @@ export function CopilotChatPanel({
     const outgoing = context ? `${context}\n\n${fullText}` : fullText
 
     try {
-      await api.copilot.streamSession(sessionId, outgoing, {
+      await client.streamSession(sessionId, outgoing, {
         onEvent: (evt) => {
           setEvents((prev) => {
             if (evt.id && prev.some((e) => e.id === evt.id)) return prev
@@ -382,7 +411,7 @@ export function CopilotChatPanel({
       >
         {sessionId && (
           <AttachFileMenu
-            scope="copilot"
+            scope={attachScope}
             resolveSessionId={async () => sessionId}
             onAttached={(_res, filename) => setPendingUploads((prev) => [...prev, filename])}
             disabled={!sessionId || sending || showThinking}
