@@ -6,7 +6,7 @@ import { CreateVaultModal } from '../components/CreateVaultModal'
 import { AddSecretModal } from '../components/AddSecretModal'
 import { VaultsIcon } from '../components/icons'
 import { formatRelativeTime } from '../utils/time'
-import { useModalOpenSignal } from '../context/ModalVisibilityContext'
+import { useModalOpenSignal } from '../store/modalVisibilitySlice'
 
 interface VaultsPageProps {
   vaults: Vault[]

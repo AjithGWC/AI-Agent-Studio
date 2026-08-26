@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Provider } from 'react-redux'
 import './App.css'
-import { ApiKeyProvider, useApiKey } from './context/ApiKeyContext'
-import { ThemeProvider } from './context/ThemeContext'
-import { ModalVisibilityProvider, useAnyModalOpen } from './context/ModalVisibilityContext'
+import { store } from './store/store'
+import { useAppSelector } from './store/hooks'
+import { useApiKey } from './store/apiKeySlice'
+import { useAnyModalOpen } from './store/modalVisibilitySlice'
 import { NeuralSynapseBackground } from './components/NeuralSynapseBackground'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Navbar } from './components/Navbar'
@@ -371,15 +373,21 @@ function Gate() {
   return isConnected ? <Workspace /> : <ConnectPage />
 }
 
+// Syncs the `data-theme` DOM attribute from the redux theme slice — must run
+// once near the app root regardless of how many components call useTheme().
+function AppShell() {
+  const theme = useAppSelector((state) => state.theme)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+  }, [theme])
+  return <Gate />
+}
+
 function App() {
   return (
-    <ThemeProvider>
-      <ApiKeyProvider>
-        <ModalVisibilityProvider>
-          <Gate />
-        </ModalVisibilityProvider>
-      </ApiKeyProvider>
-    </ThemeProvider>
+    <Provider store={store}>
+      <AppShell />
+    </Provider>
   )
 }
 

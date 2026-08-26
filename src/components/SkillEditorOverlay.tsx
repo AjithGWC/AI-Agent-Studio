@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Skill, SkillFile, SkillVersion } from '../types'
 import { api, ApiError } from '../api/client'
 import { useSkillDraft } from '../hooks/useSkillDraft'
-import { useModalOpenSignal } from '../context/ModalVisibilityContext'
+import { useModalOpenSignal } from '../store/modalVisibilitySlice'
 import { SkillFileEditor } from './SkillFileEditor'
 import { CopilotChatPanel } from './CopilotChatPanel'
 

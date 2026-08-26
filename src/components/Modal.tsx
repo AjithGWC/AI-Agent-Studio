@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useModalOpenSignal } from '../context/ModalVisibilityContext'
+import { useModalOpenSignal } from '../store/modalVisibilitySlice'
 
 interface ModalProps {
   title: string

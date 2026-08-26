@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
 import type { ViewName } from '../types'
-import { useTheme } from '../context/ThemeContext'
-import { useApiKey } from '../context/ApiKeyContext'
+import { useTheme } from '../store/themeSlice'
+import { useApiKey } from '../store/apiKeySlice'
 import {
   AgentsIcon,
   AuditLogIcon,

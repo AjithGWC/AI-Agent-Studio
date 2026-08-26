@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
-import { useApiKey } from '../context/ApiKeyContext'
+import { useApiKey } from '../store/apiKeySlice'
 import { api, ApiError } from '../api/client'
 import {
   AgentsIcon,

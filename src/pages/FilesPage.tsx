@@ -2,7 +2,7 @@ import { useRef, useState, useMemo } from 'react'
 import type { FileAsset } from '../types'
 import { EmptyState } from '../components/EmptyState'
 import { formatRelativeTime } from '../utils/time'
-import { useModalOpenSignal } from '../context/ModalVisibilityContext'
+import { useModalOpenSignal } from '../store/modalVisibilitySlice'
 import {
   FilesIcon,
   SearchIcon,
