@@ -19,7 +19,7 @@ import { VaultsPage } from './pages/VaultsPage'
 import { UsersPage } from './pages/UsersPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { SettingsPage } from './pages/SettingsPage'
-import { api, ApiError } from './api/client'
+import { api, ApiError, hasActiveSession } from './api/client'
 import { mapAgent, mapEnvironment, mapFile, mapSession, mapSkill, mapVault } from './api/mappers'
 import type { Agent, AgentConnector, AttachedSkill, Environment, FileAsset, Session, Skill, Vault, ViewName } from './types'
 
@@ -39,6 +39,7 @@ function Workspace() {
   const [toolOptions, setToolOptions] = useState<string[]>([])
 
   const [loading, setLoading] = useState(true)
+  const [loadingAgentDetail, setLoadingAgentDetail] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -91,6 +92,10 @@ function Workspace() {
   const selectedAgent = useMemo(() => agents.find((a) => a.id === selectedAgentId) ?? null, [agents, selectedAgentId])
 
   function goTo(nextView: ViewName) {
+    if (!hasActiveSession()) {
+      disconnect()
+      return
+    }
     setView(nextView)
   }
 
@@ -104,12 +109,15 @@ function Workspace() {
     setSelectedAgentId(id)
     setBuilderMode('edit')
     setView('agent-builder')
+    setLoadingAgentDetail(true)
     try {
       const [detail, sessionsRes] = await Promise.all([api.agents.get(id), api.sessions.list({ agentId: id })])
       setAgents((prev) => prev.map((a) => (a.id === id ? mapAgent(detail, toolOptions) : a)))
       setAgentSessions((prev) => ({ ...prev, [id]: sessionsRes.sessions.map(mapSession) }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load agent details.')
+    } finally {
+      setLoadingAgentDetail(false)
     }
   }
 
@@ -320,7 +328,9 @@ function Workspace() {
 
             {view === 'agents' && <AgentsPage agents={agents} onOpenAgent={openAgent} onCreateAgent={openNewAgentBuilder} />}
 
-            {view === 'agent-builder' && (builderMode === 'create' || selectedAgent) && (
+            {view === 'agent-builder' && builderMode === 'edit' && selectedAgent && loadingAgentDetail && <LoadingScreen />}
+
+            {view === 'agent-builder' && (builderMode === 'create' || selectedAgent) && !(builderMode === 'edit' && loadingAgentDetail) && (
               <AgentBuilderPage
                 mode={builderMode}
                 agent={builderMode === 'edit' ? selectedAgent : null}

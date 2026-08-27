@@ -247,7 +247,7 @@ export function AuditLogPage() {
       </div>
 
       {summary && summary.length > 0 && (
-        <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 28 }}>
+        <div className="stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 28 }}>
           {summary.map((row) => (
             <div key={row.user_id} className="stat-tile panel" style={{ padding: 16 }}>
               <div className="stat-value mono" style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-h)', marginBottom: 12 }}>

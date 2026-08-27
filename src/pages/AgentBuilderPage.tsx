@@ -6,7 +6,7 @@ import { formatRelativeTime } from '../utils/time'
 import { useModalOpenSignal } from '../store/modalVisibilitySlice'
 import { Badge, statusTone } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
-import { CopilotChatPanel } from '../components/CopilotChatPanel'
+import { CopilotChatPanel, renderChatLine } from '../components/CopilotChatPanel'
 import type { CopilotSessionApi } from '../components/CopilotChatPanel'
 import { SkillEditorOverlay } from '../components/SkillEditorOverlay'
 import { SkillDraftCard } from '../components/SkillDraftCard'
@@ -141,6 +141,8 @@ export function AgentBuilderPage({
 
   const [showLogs, setShowLogs] = useState(false)
   const [showSimulator, setShowSimulator] = useState(false)
+  const [showInstructionsModal, setShowInstructionsModal] = useState(false)
+  const [editingInstructions, setEditingInstructions] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [primaryActionPending, setPrimaryActionPending] = useState(false)
   // const [running, setRunning] = useState(false)
@@ -154,7 +156,7 @@ export function AgentBuilderPage({
   } | null>(null)
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null)
   // reviewingSkillDraft/editingSkillId aren't included here — SkillEditorOverlay registers itself.
-  useModalOpenSignal(showLogs || showSimulator || confirmDelete)
+  useModalOpenSignal(showLogs || showSimulator || confirmDelete || showInstructionsModal)
 
   useEffect(() => {
     if (!canvasExpanded) return
@@ -164,6 +166,9 @@ export function AgentBuilderPage({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [canvasExpanded])
+
+  const sortedSkillKey = (list: AttachedSkill[]) =>
+    JSON.stringify([...list].sort((a, b) => a.id.localeCompare(b.id)))
 
   useEffect(() => {
     if (agent?.connectors) {
@@ -175,8 +180,40 @@ export function AgentBuilderPage({
     }
   }, [agent])
 
-  const sortedSkillKey = (list: AttachedSkill[]) =>
-    JSON.stringify([...list].sort((a, b) => a.id.localeCompare(b.id)))
+  // `agent` starts out as the shallow list-summary object (no instructions,
+  // skills, connectors, or tools — the list endpoint doesn't return those)
+  // and is swapped for the full detail a moment later once openAgent()'s
+  // fetch resolves. Without this, the form's local state — already
+  // initialized from the shallow object at mount — never picks up the real
+  // data, and every field but name/description/model looks empty until the
+  // page is closed and reopened. Each field only re-syncs while it still
+  // matches what was last synced, so it won't clobber an in-progress edit.
+  const lastSyncedAgentRef = useRef<Agent | null>(null)
+  useEffect(() => {
+    if (!agent) {
+      lastSyncedAgentRef.current = null
+      return
+    }
+    const prev = lastSyncedAgentRef.current
+    const isNewAgent = prev?.id !== agent.id
+
+    if (isNewAgent || name === (prev?.name ?? '')) setName(agent.name)
+    if (isNewAgent || description === (prev?.description ?? '')) setDescription(agent.description ?? '')
+    if (isNewAgent || model === (prev?.model ?? MODEL_OPTIONS[0])) setModel(agent.model)
+    if (isNewAgent || instructions === (prev?.instructions ?? '')) setInstructions(agent.instructions ?? '')
+    if (isNewAgent || sortedSkillKey(attachedSkillRefs) === sortedSkillKey(prev?.skills ?? []))
+      setAttachedSkillRefs(agent.skills ?? [])
+    if (isNewAgent || JSON.stringify(connectors) === JSON.stringify(prev?.connectors ?? []))
+      setConnectors(agent.connectors ?? [])
+    if (isNewAgent || JSON.stringify([...enabledTools].sort()) === JSON.stringify([...(prev?.enabledTools ?? [])].sort()))
+      setEnabledTools(agent.enabledTools ?? [])
+
+    lastSyncedAgentRef.current = agent
+    // Deliberately omits the local field values from deps — they're read
+    // only to decide whether the user has diverged from the last sync, not
+    // to react to their own changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent])
 
   const isDirty =
     mode === 'create' ||
@@ -629,6 +666,7 @@ export function AgentBuilderPage({
                   <div className="builder-header-info">
                     <h1 className="builder-name-static">{agent?.name}</h1>
                     <span className="builder-model-static mono">{agent?.model}</span>
+                    {agent && <span className="builder-model-static mono">v{agent.version}</span>}
                     {agent && <Badge label={agent.status} tone={statusTone(agent.status)} />}
                   </div>
                 )}
@@ -678,7 +716,9 @@ export function AgentBuilderPage({
               onChange={(event) => setDescription(event.target.value)}
             />
           ) : (
-            <p className="page-subtitle builder-description-static">{agent?.description || 'No description yet.'}</p>
+            <div className="panel builder-description-panel">
+              <p className="page-subtitle builder-description-static">{agent?.description || 'No description yet.'}</p>
+            </div>
           )}
 
           <BuilderCanvas
@@ -695,6 +735,10 @@ export function AgentBuilderPage({
             onDropConnector={addConnector}
             onSetSkillVersion={setSkillVersion}
             onOpenSkill={setEditingSkillId}
+            onOpenInstructions={() => {
+              setEditingInstructions(false)
+              setShowInstructionsModal(true)
+            }}
           />
         </section>
 
@@ -916,6 +960,74 @@ export function AgentBuilderPage({
         </div>
       )}
 
+      {/* Instructions — opened from the badge in the bottom-right corner of the
+          canvas, so the system prompt can be refined without scrolling down
+          to the panel below the canvas. */}
+      {showInstructionsModal && (
+        <div className="modal-overlay" onClick={() => setShowInstructionsModal(false)}>
+          <div className="skill-editor-overlay" onClick={(event) => event.stopPropagation()}>
+            <div className="skill-editor-overlay-header">
+              <div className="skill-editor-overlay-title-group">
+                <h2>Agent instructions</h2>
+                <p className="page-subtitle" style={{ marginTop: 6 }}>
+                  Edit the system prompt directly, or ask the copilot to rewrite it for you.
+                </p>
+              </div>
+              <button type="button" className="modal-close" onClick={() => setShowInstructionsModal(false)} aria-label="Close">
+                ×
+              </button>
+            </div>
+
+            <div className="skill-editor-overlay-body">
+              <div className="instructions-editor-pane">
+                {editingInstructions ? (
+                  <textarea
+                    className="text-input instructions-editor-textarea"
+                    placeholder="No instructions added yet."
+                    value={instructions}
+                    onChange={(event) => setInstructions(event.target.value)}
+                    onBlur={() => setEditingInstructions(false)}
+                    autoFocus
+                  />
+                ) : (
+                  <div
+                    className="instructions-preview"
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Edit instructions"
+                    onClick={() => setEditingInstructions(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') setEditingInstructions(true)
+                    }}
+                  >
+                    {instructions ? (
+                      instructions.split('\n').map((line, i) => renderChatLine(line, i))
+                    ) : (
+                      <span className="instructions-preview-placeholder">No instructions added yet. Click to add.</span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <CopilotChatPanel
+                title="Instructions copilot"
+                hint="Ask me to rewrite, tighten, or extend this agent's instructions."
+                placeholder="Tell me what to change…"
+                emptyHint='Try: "Make it stricter about only answering billing questions."'
+                draftBubbleText="updated the instructions. Review or customize whenever you like!"
+                getContext={getBuildContext}
+                onDraft={handlePackageDraft}
+              />
+            </div>
+
+            <div className="skill-editor-overlay-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setShowInstructionsModal(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmDelete && agent && (
         <div className="modal-overlay" onClick={() => !deleting && setConfirmDelete(false)}>
           <div className="modal modal-small" onClick={(event) => event.stopPropagation()}>
@@ -983,11 +1095,15 @@ interface BuilderCanvasProps {
   onDropConnector: (connector: AgentConnector) => void
   onSetSkillVersion: (skillId: string, version: string | null) => void
   onOpenSkill: (skillId: string) => void
+  onOpenInstructions: () => void
 }
 
+// Lanes span 16%-84% (not 10%-90%) — with node cards anchored at their
+// center and running up to ~180px tall, the old 10% margin left the
+// outermost lanes' cards overflowing past the canvas's clipped edges.
 function laneY(index: number, count: number): number {
   if (count <= 1) return 50
-  return 10 + index * (80 / (count - 1))
+  return 16 + index * (68 / (count - 1))
 }
 
 // Memoized because its parent re-renders on every keystroke in unrelated
@@ -1008,6 +1124,7 @@ const BuilderCanvas = memo(function BuilderCanvas({
   onDropConnector,
   onSetSkillVersion,
   onOpenSkill,
+  onOpenInstructions,
 }: BuilderCanvasProps) {
   const [dragOver, setDragOver] = useState(false)
   const [zoom, setZoom] = useState(1)
@@ -1046,9 +1163,12 @@ const BuilderCanvas = memo(function BuilderCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attachedSkills.map((s) => s.id).join(',')])
 
+  // Clamped to 12%-88% / 16%-84% (not 4%-96% / 6%-94%) so a node dragged to
+  // the edge still has room for its own half-width/half-height inside the
+  // canvas's clipped bounds — see laneY above for the matching lane range.
   function avoidBrainCore(x: number, y: number, fallbackSide: 'left' | 'right' = 'left'): { x: number; y: number } {
-    const clampedX = Math.min(96, Math.max(4, x))
-    const clampedY = Math.min(94, Math.max(6, y))
+    const clampedX = Math.min(88, Math.max(12, x))
+    const clampedY = Math.min(84, Math.max(16, y))
     const dx = Math.abs(clampedX - 50)
     const dy = Math.abs(clampedY - 50)
     const safeXRadius = 16
@@ -1070,11 +1190,11 @@ const BuilderCanvas = memo(function BuilderCanvas({
   }
 
   const skillPoints = attachedSkills.map((skill, i) => {
-    const pos = resolvePosition(skill.id, 10, laneY(i, attachedSkills.length))
+    const pos = resolvePosition(skill.id, 16, laneY(i, attachedSkills.length))
     return { skill, x: pos.x, y: pos.y }
   })
   const connectorPoints = connectors.map((connector, i) => {
-    const pos = resolvePosition(connector.name, 90, laneY(i, connectors.length))
+    const pos = resolvePosition(connector.name, 84, laneY(i, connectors.length))
     return { connector, x: pos.x, y: pos.y }
   })
 
@@ -1147,8 +1267,8 @@ const BuilderCanvas = memo(function BuilderCanvas({
       const rect = viewportRef.current?.getBoundingClientRect()
       const dropPos = rect
         ? {
-            x: Math.min(96, Math.max(4, ((event.clientX - rect.left) / rect.width) * 100)),
-            y: Math.min(94, Math.max(6, ((event.clientY - rect.top) / rect.height) * 100)),
+            x: Math.min(88, Math.max(12, ((event.clientX - rect.left) / rect.width) * 100)),
+            y: Math.min(84, Math.max(16, ((event.clientY - rect.top) / rect.height) * 100)),
           }
         : null
 
@@ -1280,7 +1400,7 @@ const BuilderCanvas = memo(function BuilderCanvas({
           </div>
 
           {skillPoints.length === 0 ? (
-            <div className="builder-empty-slot" style={{ left: '10%', top: '50%' }}>
+            <div className="builder-empty-slot" style={{ left: '16%', top: '50%' }}>
               <span className="plus">＋</span>
               Drag a capability here, or attach from the library
             </div>
@@ -1340,7 +1460,7 @@ const BuilderCanvas = memo(function BuilderCanvas({
           )}
 
           {connectorPoints.length === 0 ? (
-            <div className="builder-empty-slot" style={{ left: '90%', top: '50%' }}>
+            <div className="builder-empty-slot" style={{ left: '84%', top: '50%' }}>
               <span className="plus">＋</span>
               Drag a connector here, or add from the library
             </div>
@@ -1376,6 +1496,11 @@ const BuilderCanvas = memo(function BuilderCanvas({
             <span className="legend-dot legend-dot-connector" /> Connector
           </span>
         </div>
+
+        <button type="button" className="builder-canvas-instructions-badge" onClick={onOpenInstructions}>
+          <BrainIcon size="xs" />
+          Instructions
+        </button>
       </div>
     </>
   )

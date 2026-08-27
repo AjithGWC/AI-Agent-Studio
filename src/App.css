@@ -2071,6 +2071,35 @@
   color: var(--text-h);
 }
 
+.builder-canvas-instructions-badge {
+  position: absolute;
+  bottom: 12px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-h);
+  background: var(--surface-glass);
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.builder-canvas-instructions-badge:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+[data-theme='light'] .builder-canvas-instructions-badge {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
 .legend-dot {
   display: inline-block;
   width: 8px;
@@ -2252,6 +2281,22 @@
   height: 104px;
   object-fit: contain;
   border-radius: var(--radius-sm);
+  display: block;
+}
+
+.builder-copilot-mascot-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.builder-copilot-mascot-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
 }
 
@@ -3992,6 +4037,42 @@
   flex-shrink: 0;
   height: 100%;
   max-height: none;
+}
+
+.instructions-editor-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.instructions-editor-textarea {
+  flex: 1;
+  resize: none;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.instructions-preview {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-h);
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease);
+}
+
+.instructions-preview:hover {
+  border-color: var(--border-strong);
+}
+
+.instructions-preview-placeholder {
+  color: var(--text-muted);
 }
 
 .skill-editor-overlay-actions {

@@ -59,7 +59,7 @@ const BOLD_RUN = /(\*\*[^*]+\*\*)/g
 // (e.g. "**Package drafted:**") rather than an inline label like
 // "- **Name:** ..." — those get a break before them so headings don't run
 // straight into whatever the previous line was.
-function renderChatLine(line: string, key: number) {
+export function renderChatLine(line: string, key: number) {
   const isHeading = line.trimStart().startsWith('**')
   const parts = line.split(BOLD_RUN).filter((part) => part.length > 0)
   return (
@@ -261,9 +261,15 @@ export function CopilotChatPanel({
     <aside className="panel builder-copilot">
       <div className="panel-header builder-copilot-header">
         <div className="card-title-group" style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="icon-chip icon-chip-sm">
-            <SparkleIcon />
-          </span>
+          {events.length > 0 ? (
+            <span className="builder-copilot-mascot-mini">
+              <img key={mascotState} src={`/mascot/${mascotState}.gif`} alt="" />
+            </span>
+          ) : (
+            <span className="icon-chip icon-chip-sm">
+              <SparkleIcon />
+            </span>
+          )}
           <h2>{title}</h2>
           {(sending || showThinking) && <QuantumWaveVisualizer size="sm" accent="indigo" bars={4} />}
         </div>
@@ -278,11 +284,13 @@ export function CopilotChatPanel({
         </button>
       </div>
 
-      <div className="builder-copilot-mascot">
-        <div className="builder-copilot-mascot-pod">
-          <img key={mascotState} src={`/mascot/${mascotState}.gif`} alt="" />
+      {events.length === 0 && (
+        <div className="builder-copilot-mascot">
+          <div className="builder-copilot-mascot-pod">
+            <img key={mascotState} src={`/mascot/${mascotState}.gif`} alt="" />
+          </div>
         </div>
-      </div>
+      )}
 
       <p className="builder-copilot-hint">{hint}</p>
 

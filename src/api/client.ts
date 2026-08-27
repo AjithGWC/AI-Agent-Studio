@@ -46,6 +46,8 @@ import type {
 } from './types'
 import { ApiError } from './errors'
 import { localApi } from './localData'
+import { store } from '../store/store'
+import { disconnect } from '../store/apiKeySlice'
 
 export { ApiError }
 
@@ -69,7 +71,33 @@ function getAuthToken(): string | null {
   return localStorage.getItem('agent-studio.api-key') || import.meta.env.VITE_ANTHROPIC_API_KEY || null
 }
 
+function handleAuthExpiry(): void {
+  sessionStorage.removeItem('agent-manager-auth')
+  store.dispatch(disconnect())
+}
+
+// The logged-in session lives in sessionStorage; if it's gone (cleared
+// manually, or the tab's session expired) the workspace shouldn't keep
+// navigating between views on the stale Redux/localStorage api-key alone.
+export function hasActiveSession(): boolean {
+  try {
+    const raw = sessionStorage.getItem('agent-manager-auth')
+    if (!raw) return false
+    return !!JSON.parse(raw)?.token
+  } catch {
+    return false
+  }
+}
+
+// Calls made before a session exists (signing in/up) must bypass the check below.
+const AUTH_EXEMPT_PATHS = ['/auth/login', '/auth/signup']
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!AUTH_EXEMPT_PATHS.includes(path) && !hasActiveSession()) {
+    handleAuthExpiry()
+    throw new ApiError(401, 'Your session has expired. Please sign in again.')
+  }
+
   const headers = new Headers(init?.headers)
   const token = getAuthToken()
 
@@ -101,6 +129,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore body parse failures
     }
+    if (response.status === 401) handleAuthExpiry()
     throw new ApiError(response.status, message)
   }
 
@@ -174,6 +203,11 @@ const liveApi = {
         signal?: AbortSignal
       },
     ): Promise<void> => {
+      if (!hasActiveSession()) {
+        handleAuthExpiry()
+        throw new ApiError(401, 'Your session has expired. Please sign in again.')
+      }
+
       const token = getAuthToken()
       const headers = new Headers({
         'ngrok-skip-browser-warning': 'true',
@@ -204,6 +238,11 @@ const liveApi = {
         for (const evt of res.events) {
           callbacks.onEvent(evt)
         }
+        return
+      }
+
+      if (streamRes.status === 401) {
+        handleAuthExpiry()
         return
       }
 
@@ -305,6 +344,11 @@ const liveApi = {
         signal?: AbortSignal
       },
     ): Promise<void> => {
+      if (!hasActiveSession()) {
+        handleAuthExpiry()
+        throw new ApiError(401, 'Your session has expired. Please sign in again.')
+      }
+
       const token = getAuthToken()
       const headers = new Headers({
         'ngrok-skip-browser-warning': 'true',
@@ -344,6 +388,11 @@ const liveApi = {
             callbacks.onDraft?.(evt)
           }
         }
+        return
+      }
+
+      if (streamRes.status === 401) {
+        handleAuthExpiry()
         return
       }
 

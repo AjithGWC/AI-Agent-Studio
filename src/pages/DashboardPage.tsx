@@ -86,7 +86,7 @@ export function DashboardPage({
             <span className="stat-chip-label">Agents</span>
           </div>
 
-          <div className="stat-chip stat-chip-positive">
+          {/* <div className="stat-chip stat-chip-positive">
             <div className="stat-chip-top">
               <span className="stat-chip-num">{activeCount}</span>
               <span className="icon-chip icon-chip-sm" style={{ '--icon-accent': 'var(--positive)' } as CSSProperties}>
@@ -94,7 +94,7 @@ export function DashboardPage({
               </span>
             </div>
             <span className="stat-chip-label">Active</span>
-          </div>
+          </div> */}
 
           <div className="stat-chip stat-chip-violet">
             <div className="stat-chip-top">
