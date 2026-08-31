@@ -2189,6 +2189,17 @@
   resize: vertical;
 }
 
+/* The old plain textarea here had an intrinsic ~120px height (rows={5})
+   regardless of content. The click-to-preview <div> that replaced it for
+   the read view has no such cap, so on a long system prompt it grows to fit
+   every line and drags the whole grid row (and the Recent sessions panel
+   next to it) taller. Capping it here — not in the Instructions modal, which
+   should stay tall — restores the original panel height. */
+.builder-instructions-panel .instructions-preview {
+  flex: 1 1 120px;
+  max-height: 140px;
+}
+
 .builder-recent-sessions-panel .mini-list {
   flex: 1;
   overflow-y: auto;
@@ -2393,8 +2404,17 @@
   margin-top: 0;
 }
 
+.builder-chat-line-bullet {
+  padding-left: 14px;
+  text-indent: -14px;
+}
+
 .builder-chat-bold {
   font-size: 1.1em;
+  font-weight: 700;
+}
+
+.builder-chat-quote {
   font-weight: 700;
 }
 

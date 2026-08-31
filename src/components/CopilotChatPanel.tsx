@@ -59,19 +59,70 @@ const BOLD_RUN = /(\*\*[^*]+\*\*)/g
 // (e.g. "**Package drafted:**") rather than an inline label like
 // "- **Name:** ..." — those get a break before them so headings don't run
 // straight into whatever the previous line was.
-export function renderChatLine(line: string, key: number) {
-  const isHeading = line.trimStart().startsWith('**')
-  const parts = line.split(BOLD_RUN).filter((part) => part.length > 0)
+// A short line ending in ":" (e.g. "How to work:") reads as a section header
+// even without **markdown** around it — common in hand-written instructions/
+// system prompts, as opposed to the copilot's own replies which are always
+// authored with real **bold** markup. Opt-in only (`colonHeadings`) so the
+// live chat's own bold detection is untouched.
+const COLON_HEADING = /^[A-Za-z][^:]{0,58}:$/
+// A "- " bullet line with no hanging indent has its wrapped continuation
+// lines fall back to the far-left edge instead of lining up under the first
+// word — on a wide pane (like the instructions preview) a whole paragraph of
+// these reads as one dense, flush-left block instead of a list. Indenting
+// past the marker fixes that regardless of how many lines a bullet wraps to.
+const BULLET_LINE = /^([-*]\s+)/
+// A bullet like `- "agent-onboarding" whenever...` uses the leading quoted
+// word as a label for the item — bold it (but at normal size, unlike a
+// heading, since it's still just the start of a regular list line).
+const LEADING_QUOTE = /^"[^"]+"/
+
+function renderInlineBold(text: string, keyPrefix: string) {
+  const parts = text.split(BOLD_RUN).filter((part) => part.length > 0)
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') ? (
+      <strong key={`${keyPrefix}-${i}`} className="builder-chat-bold">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <span key={`${keyPrefix}-${i}`}>{part}</span>
+    ),
+  )
+}
+
+export function renderChatLine(line: string, key: number, opts?: { colonHeadings?: boolean }) {
+  const trimmed = line.trim()
+  const isBoldHeading = trimmed.startsWith('**')
+  const isColonHeading = !!opts?.colonHeadings && !isBoldHeading && !trimmed.startsWith('-') && COLON_HEADING.test(trimmed)
+  const isHeading = isBoldHeading || isColonHeading
+  const bulletMatch = !isHeading ? line.match(BULLET_LINE) : null
+  const isBullet = !!bulletMatch
+  const className = isHeading
+    ? 'builder-chat-line builder-chat-line-heading'
+    : isBullet
+      ? 'builder-chat-line builder-chat-line-bullet'
+      : 'builder-chat-line'
+
+  if (isColonHeading) {
+    return (
+      <div key={key} className={className}>
+        <strong className="builder-chat-bold">{line}</strong>
+      </div>
+    )
+  }
+
+  const afterMarker = bulletMatch ? line.slice(bulletMatch[0].length) : line
+  const quoteMatch = afterMarker.match(LEADING_QUOTE)
+
   return (
-    <div key={key} className={isHeading ? 'builder-chat-line builder-chat-line-heading' : 'builder-chat-line'}>
-      {parts.map((part, i) =>
-        part.startsWith('**') && part.endsWith('**') ? (
-          <strong key={i} className="builder-chat-bold">
-            {part.slice(2, -2)}
-          </strong>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
+    <div key={key} className={className}>
+      {bulletMatch?.[0]}
+      {quoteMatch ? (
+        <>
+          <strong className="builder-chat-quote">{quoteMatch[0]}</strong>
+          {renderInlineBold(afterMarker.slice(quoteMatch[0].length), 'q')}
+        </>
+      ) : (
+        renderInlineBold(afterMarker, 'l')
       )}
     </div>
   )

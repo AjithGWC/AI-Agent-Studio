@@ -41,6 +41,54 @@ const DEFAULT_AVAILABLE_CONNECTORS: AgentConnector[] = [
 
 const DRAG_MIME = 'application/x-agent-builder'
 
+// Shows instructions/system-prompt text rendered like a copilot message
+// (bold headings, spaced lines) with click-to-edit swapping in a plain
+// textarea — used both in the canvas's "Instructions" popup and the
+// Instructions / system prompt panel below the canvas.
+function InstructionsField({
+  value,
+  onChange,
+  rows,
+}: {
+  value: string
+  onChange: (value: string) => void
+  rows?: number
+}) {
+  const [editing, setEditing] = useState(false)
+  return (
+    <div className="instructions-editor-pane">
+      {editing ? (
+        <textarea
+          className="text-input instructions-editor-textarea"
+          placeholder="No instructions added yet."
+          rows={rows}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => setEditing(false)}
+          autoFocus
+        />
+      ) : (
+        <div
+          className="instructions-preview"
+          role="button"
+          tabIndex={0}
+          aria-label="Edit instructions"
+          onClick={() => setEditing(true)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') setEditing(true)
+          }}
+        >
+          {value ? (
+            value.split('\n').map((line, i) => renderChatLine(line, i, { colonHeadings: true }))
+          ) : (
+            <span className="instructions-preview-placeholder">No instructions added yet. Click to add.</span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // A capability placed on the canvas, augmented with which version (if any)
 // is pinned for this agent — null means "always track latest".
 type CanvasSkill = Skill & { pinnedVersion: string | null }
@@ -142,7 +190,6 @@ export function AgentBuilderPage({
   const [showLogs, setShowLogs] = useState(false)
   const [showSimulator, setShowSimulator] = useState(false)
   const [showInstructionsModal, setShowInstructionsModal] = useState(false)
-  const [editingInstructions, setEditingInstructions] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [primaryActionPending, setPrimaryActionPending] = useState(false)
   // const [running, setRunning] = useState(false)
@@ -735,10 +782,7 @@ export function AgentBuilderPage({
             onDropConnector={addConnector}
             onSetSkillVersion={setSkillVersion}
             onOpenSkill={setEditingSkillId}
-            onOpenInstructions={() => {
-              setEditingInstructions(false)
-              setShowInstructionsModal(true)
-            }}
+            onOpenInstructions={() => setShowInstructionsModal(true)}
           />
         </section>
 
@@ -871,13 +915,7 @@ export function AgentBuilderPage({
           <div className="panel-header">
             <h2>Instructions / system prompt</h2>
           </div>
-          <textarea
-            className="text-input mono"
-            rows={5}
-            placeholder="No instructions added yet."
-            value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
-          />
+          <InstructionsField value={instructions} onChange={setInstructions} rows={5} />
         </section>
 
         <section className="panel builder-recent-sessions-panel">
@@ -979,35 +1017,7 @@ export function AgentBuilderPage({
             </div>
 
             <div className="skill-editor-overlay-body">
-              <div className="instructions-editor-pane">
-                {editingInstructions ? (
-                  <textarea
-                    className="text-input instructions-editor-textarea"
-                    placeholder="No instructions added yet."
-                    value={instructions}
-                    onChange={(event) => setInstructions(event.target.value)}
-                    onBlur={() => setEditingInstructions(false)}
-                    autoFocus
-                  />
-                ) : (
-                  <div
-                    className="instructions-preview"
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Edit instructions"
-                    onClick={() => setEditingInstructions(true)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') setEditingInstructions(true)
-                    }}
-                  >
-                    {instructions ? (
-                      instructions.split('\n').map((line, i) => renderChatLine(line, i))
-                    ) : (
-                      <span className="instructions-preview-placeholder">No instructions added yet. Click to add.</span>
-                    )}
-                  </div>
-                )}
-              </div>
+              <InstructionsField value={instructions} onChange={setInstructions} />
               <CopilotChatPanel
                 title="Instructions copilot"
                 hint="Ask me to rewrite, tighten, or extend this agent's instructions."
